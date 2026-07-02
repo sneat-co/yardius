@@ -1,0 +1,11 @@
+{
+  "name": "@sneat/extension-yardius-contract",
+  "version": "0.0.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "vitest": "^4.0.9"
+  },
+  "sideEffects": false
+}

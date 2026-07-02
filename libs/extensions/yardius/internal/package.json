@@ -1,0 +1,12 @@
+{
+  "name": "@sneat/extension-yardius-internal",
+  "version": "0.0.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@angular/core": "^21.0.0",
+    "vitest": "^4.0.9"
+  },
+  "sideEffects": false
+}

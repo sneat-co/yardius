@@ -1,0 +1,17 @@
+# SpecScore Repo Config Schema: https://specscore.md/repo-config
+
+project:
+    title: yardius
+    host: github.com
+    org: sneat-co
+    repo: yardius
+publication:
+    default:
+        actions:
+            - stage
+            - commit
+            - push
+    push:
+        allow_branches:
+            - main
+        deny_branches: []
