@@ -3,11 +3,13 @@ package facade4yardius
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/dalgo/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/yardius/backend/dbo4yardius"
 	"github.com/strongo/validation"
@@ -37,20 +39,36 @@ type CancelListingResponse struct {
 }
 
 // declinePendingRequests declines all pending requests/claims of a listing
-// being cancelled, per REQ owner-cancel.
-//
-// SEAM: the requests/claims machinery arrives with a later task — until then
-// a cancellable listing cannot have pending requests, so this is deliberately
-// a no-op. When request records land, decline them (appending their decline
-// log entries) here, inside the same transaction as the cancel.
-func declinePendingRequests(_ facade.ContextWithUser, _ dal.ReadwriteTransaction, _ dbo4yardius.ListingEntry) error {
+// being cancelled, per REQ owner-cancel: every PENDING request moves to
+// `declined` with one `decline` log entry each (acting member = the
+// cancelling owner), inside the same transaction as the cancel.
+func declinePendingRequests(
+	ctx facade.ContextWithUser,
+	tx dal.ReadwriteTransaction,
+	spaceID coretypes.SpaceID,
+	listing dbo4yardius.ListingEntry,
+	at time.Time,
+	actingUserID string,
+) error {
+	requests, err := listAllRequests(ctx, tx, spaceID, listing.ID)
+	if err != nil {
+		return err
+	}
+	for _, reqEntry := range requests {
+		if !reqEntry.Data.IsPending() {
+			continue
+		}
+		if err = declineRequestEntry(ctx, tx, spaceID, listing.ID, reqEntry, at, actingUserID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // CancelListing cancels an open Listing of a Space: allowed while the listing
 // is open and before `borrowed` / `transferred` (per REQ owner-cancel). It
-// declines all pending requests/claims (no-op until the requests machinery
-// lands — see declinePendingRequests), moves the listing to `closed`, appends
+// declines all pending requests/claims (see declinePendingRequests), moves
+// the listing to `closed`, appends
 // the `cancel` entry to the listing's transaction log, and clears the asset's
 // single-open-listing index entry so the asset can be published again — all
 // in one transaction.
@@ -85,9 +103,9 @@ func CancelListing(ctx facade.ContextWithUser, request CancelListingRequest) (re
 					pointOfNoReturn(listing.Data.Type))
 			}
 
-			// Cancellation declines all pending requests/claims (clean seam —
-			// the requests machinery arrives in a later task).
-			if err = declinePendingRequests(ctx, tx, listing); err != nil {
+			// Cancellation declines all pending requests/claims, one decline
+			// log entry each.
+			if err = declinePendingRequests(ctx, tx, request.SpaceID, listing, params.Started, params.UserID()); err != nil {
 				return fmt.Errorf("failed to decline pending requests: %w", err)
 			}
 

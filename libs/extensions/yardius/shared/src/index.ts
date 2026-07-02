@@ -1,6 +1,7 @@
 // @sneat/extension-yardius-shared — pages/components for the yardius extension.
-//
-// Intentionally empty for now: no shared pages/components exist yet. They land
-// in a follow-up task.
 
-export {};
+export * from './lib/friendship-routes';
+export * from './lib/friendship-ui';
+export * from './lib/befriend-page.component';
+export * from './lib/friends-page.component';
+export * from './lib/new-friend-invite-page.component';

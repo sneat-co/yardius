@@ -42,3 +42,37 @@ var ErrListingNotOpen = errors.New("listing is already closed")
 // the point of no return (`borrowed` for borrow listings, `transferred` for
 // give-aways).
 var ErrListingNotCancellable = errors.New("listing can not be cancelled at its current state")
+
+// ErrListingNotBorrowType is returned when a borrow-request/approve/decline
+// operation targets a listing whose type is not `borrow` (REQ borrow-request
+// / REQ borrow-lifecycle apply only to borrow listings; give-away listings
+// use the claim lifecycle instead).
+var ErrListingNotBorrowType = errors.New("listing is not a borrow listing")
+
+// ErrListingNotRequestable is returned when RequestToBorrow targets a listing
+// that is not `available` or `requested` (REQ borrow-request: a listing
+// already `approved` or beyond no longer accepts further requests).
+var ErrListingNotRequestable = errors.New("listing is not open for borrow requests")
+
+// ErrOwningSpaceMemberCannotRequest is returned when the acting user is a
+// member of the Listing's owning Space (REQ borrow-request: requesters are
+// excluded from the owning Space).
+var ErrOwningSpaceMemberCannotRequest = errors.New("members of the owning space cannot request their own listing")
+
+// ErrRequestNotFound is returned when the addressed listing request does not
+// exist under the listing.
+var ErrRequestNotFound = errors.New("listing request not found")
+
+// ErrRequestNotPending is returned when withdraw/approve/decline is attempted
+// on a request that is no longer pending (already approved, declined, or
+// withdrawn).
+var ErrRequestNotPending = errors.New("listing request is not pending")
+
+// ErrNotRequestOwner is returned when withdraw is attempted by someone other
+// than the member who made the request (REQ borrow-request: only the
+// requester may withdraw their own pending request).
+var ErrNotRequestOwner = errors.New("only the requester may withdraw their own request")
+
+// ErrListingNotAwaitingApproval is returned when approve/decline is attempted
+// on a listing that is not `requested` (no pending requests to decide).
+var ErrListingNotAwaitingApproval = errors.New("listing is not awaiting a request decision")

@@ -1,0 +1,625 @@
+package facade4yardius
+
+// Tests for the space friendship lifecycle
+// (yardius/yardius-mvp#ac:befriend-two-spaces):
+//
+//	Given an adult member A of family Space X creates a friendship invite
+//	link, and an adult member B of family Space Y opens it
+//	When B accepts the invite
+//	Then a `friend` edge exists between Space X and Space Y (visible from
+//	both sides), and B is NOT a member of Space X, and no member of X
+//	joined Space Y.
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/dal-go/dalgo/adapters/dalgo2memory"
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/contactus-ext/backend/contactusmodels/const4contactus"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
+	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
+	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
+	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
+	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/strongo/strongoapp/person"
+	"github.com/strongo/strongoapp/with"
+)
+
+const (
+	// fsSpaceX is the inviting family Space (Space X of the AC).
+	fsSpaceX = coretypes.SpaceID("familyx")
+	// fsSpaceY is the accepting family Space (Space Y of the AC).
+	fsSpaceY = coretypes.SpaceID("familyy")
+
+	fsAdultA = "adult_a" // adult member of Space X
+	fsAdultB = "adult_b" // adult member of Space Y
+	fsChildB = "child_b" // NON-adult member of Space Y
+	fsRandom = "random_user"
+)
+
+// fsMemberRoles returns member roles for a seeded user's space brief.
+func fsMemberRoles(adult bool) []string {
+	roles := []string{const4contactus.SpaceMemberRoleMember, const4contactus.SpaceMemberRoleContributor}
+	if adult {
+		roles = append(roles, const4contactus.SpaceMemberRoleAdult)
+	}
+	return roles
+}
+
+// seedFriendshipUser inserts a user record whose space briefs carry the given
+// member roles — the record the adult-member gate reads.
+func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[coretypes.SpaceID][]string) {
+	t.Helper()
+	user := dbo4userus.NewUserEntry(userID)
+	user.Data.Type = "person"
+	user.Data.Gender = "unknown"
+	user.Data.AgeGroup = "unknown"
+	user.Data.CountryID = with.UnknownCountryID
+	user.Data.Names = &person.NameFields{FirstName: "Test", LastName: userID}
+	user.Data.Spaces = make(map[string]*dbo4userus.UserSpaceBrief, len(spaceRoles))
+	for spaceID, roles := range spaceRoles {
+		user.Data.Spaces[string(spaceID)] = &dbo4userus.UserSpaceBrief{
+			SpaceBrief: dbo4spaceus.SpaceBrief{
+				Type:              coretypes.SpaceTypeFamily,
+				OptionalCountryID: with.OptionalCountryID{CountryID: with.UnknownCountryID},
+			},
+			Roles: roles,
+		}
+		user.Data.SpaceIDs = append(user.Data.SpaceIDs, string(spaceID))
+	}
+	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Insert(ctx, user.Record)
+	}); err != nil {
+		t.Fatalf("failed to seed user %q: %v", userID, err)
+	}
+}
+
+// newFriendshipTestDB seeds the AC fixture: family Space X with adult A,
+// family Space Y with adult B and non-adult child B, plus a user that is a
+// member of no space. The memory DB is wrapped in the path-aware decorator
+// (see friendship_pathdb_test.go) because these are two-space tests.
+func newFriendshipTestDB(t *testing.T) dal.DB {
+	t.Helper()
+	db := pathAwareDB{DB: dalgo2memory.NewDB()}
+	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
+	seedSpace(t, db, fsSpaceX, fsAdultA)
+	seedSpace(t, db, fsSpaceY, fsAdultB, fsChildB)
+	seedFriendshipUser(t, db, fsAdultA, map[coretypes.SpaceID][]string{fsSpaceX: fsMemberRoles(true)})
+	seedFriendshipUser(t, db, fsAdultB, map[coretypes.SpaceID][]string{fsSpaceY: fsMemberRoles(true)})
+	seedFriendshipUser(t, db, fsChildB, map[coretypes.SpaceID][]string{fsSpaceY: fsMemberRoles(false)})
+	seedFriendshipUser(t, db, fsRandom, map[coretypes.SpaceID][]string{})
+	return db
+}
+
+// mustCreateFriendshipInvite creates a friendship invite for Space X as adult A.
+func mustCreateFriendshipInvite(t *testing.T, spaceID coretypes.SpaceID, asUser string) CreateFriendshipInviteResponse {
+	t.Helper()
+	response, err := CreateFriendshipInvite(userCtx(asUser), CreateFriendshipInviteRequest{
+		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: spaceID},
+	})
+	if err != nil {
+		t.Fatalf("CreateFriendshipInvite() error: %v", err)
+	}
+	return response
+}
+
+// mustBefriendXY establishes the X↔Y friendship via the full invite→accept flow.
+func mustBefriendXY(t *testing.T) {
+	t.Helper()
+	invite := mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
+	if _, err := AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+		InviteID:  invite.ID,
+		Pin:       invite.Pin,
+		ToSpaceID: fsSpaceY,
+	}); err != nil {
+		t.Fatalf("AcceptFriendshipInvite() error: %v", err)
+	}
+}
+
+// readFriendshipEdge loads a space's linkage record and returns the related
+// item of the edge to friendSpaceID (nil when there is no friendship edge).
+func readFriendshipEdge(t *testing.T, db dal.DB, spaceID, friendSpaceID coretypes.SpaceID) *dbo4linkage.RelatedItem {
+	t.Helper()
+	_, data, record := readLinkage(t, db, spaceID)
+	if record == nil {
+		return nil
+	}
+	return getFriendshipEdge(data, friendSpaceID)
+}
+
+// readLinkage loads a space's linkage record; record is nil when it does not exist.
+func readLinkage(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) (*dal.Key, *dbo4linkage.WithRelatedAndIDs, dal.Record) {
+	t.Helper()
+	key, data, record := linkageEntry(spaceID)
+	if err := db.Get(context.Background(), record); err != nil {
+		if dal.IsNotFound(err) {
+			return key, nil, nil
+		}
+		t.Fatalf("failed to read linkage record of space %q: %v", spaceID, err)
+	}
+	return key, data, record
+}
+
+// readSpaceUserIDs reads the UserIDs of a space record.
+func readSpaceUserIDs(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) []string {
+	t.Helper()
+	space := dbo4spaceus.NewSpaceEntry(spaceID)
+	if err := db.Get(context.Background(), space.Record); err != nil {
+		t.Fatalf("failed to read space record %q: %v", spaceID, err)
+	}
+	return space.Data.UserIDs
+}
+
+// readUserSpaceIDs reads the space IDs of a user record.
+func readUserSpaceIDs(t *testing.T, db dal.DB, userID string) []string {
+	t.Helper()
+	user := dbo4userus.NewUserEntry(userID)
+	if err := db.Get(context.Background(), user.Record); err != nil {
+		t.Fatalf("failed to read user record %q: %v", userID, err)
+	}
+	var spaceIDs []string
+	for spaceID := range user.Data.Spaces {
+		spaceIDs = append(spaceIDs, spaceID)
+	}
+	slices.Sort(spaceIDs)
+	return spaceIDs
+}
+
+// countFriendshipInvites counts records in the root invites collection.
+func countFriendshipInvites(t *testing.T, db dal.DB) int {
+	t.Helper()
+	q := dal.From(dal.NewRootCollectionRef(facade4invitus.InvitesCollection, "")).NewQuery().
+		SelectIntoRecord(func() dal.Record {
+			return dal.NewRecordWithIncompleteKey(facade4invitus.InvitesCollection, reflect.String, new(dbo4invitus.InviteDbo))
+		})
+	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
+	if err != nil {
+		t.Fatalf("failed to count invites: %v", err)
+	}
+	return len(records)
+}
+
+func TestCreateFriendshipInvite(t *testing.T) {
+	t.Run("adult_member_creates_link_invite", func(t *testing.T) {
+		db := newFriendshipTestDB(t)
+		response, err := CreateFriendshipInvite(userCtx(fsAdultA), CreateFriendshipInviteRequest{
+			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+		})
+		if err != nil {
+			t.Fatalf("CreateFriendshipInvite() error: %v", err)
+		}
+		if len(response.ID) != friendshipInviteIDLength {
+			t.Errorf("invite ID length = %d, want %d (%q)", len(response.ID), friendshipInviteIDLength, response.ID)
+		}
+		if len(response.Pin) != 4 {
+			t.Errorf("pin length = %d, want 4 (%q)", len(response.Pin), response.Pin)
+		}
+		invite := facade4invitus.NewInviteEntry(response.ID)
+		if err = db.Get(context.Background(), invite.Record); err != nil {
+			t.Fatalf("failed to read created invite: %v", err)
+		}
+		if invite.Data.Type != dbo4invitus.InviteTypeSpaceFriendship {
+			t.Errorf("invite type = %q, want %q", invite.Data.Type, dbo4invitus.InviteTypeSpaceFriendship)
+		}
+		if invite.Data.SpaceID != fsSpaceX {
+			t.Errorf("invite spaceID = %q, want %q", invite.Data.SpaceID, fsSpaceX)
+		}
+		if invite.Data.Status != dbo4invitus.InviteStatusPending {
+			t.Errorf("invite status = %q, want %q", invite.Data.Status, dbo4invitus.InviteStatusPending)
+		}
+		if invite.Data.FromUserID != fsAdultA {
+			t.Errorf("invite fromUserID = %q, want %q", invite.Data.FromUserID, fsAdultA)
+		}
+		if want := []string{dbo4linkage.RelationshipRoleFriend}; !slices.Equal(invite.Data.Roles, want) {
+			t.Errorf("invite roles = %v, want %v", invite.Data.Roles, want)
+		}
+		if invite.Data.Pin != response.Pin {
+			t.Errorf("invite pin = %q, want %q", invite.Data.Pin, response.Pin)
+		}
+		// The family space title must NOT leak onto the invite.
+		if invite.Data.Space == nil || invite.Data.Space.Title != "" {
+			t.Errorf("invite space brief = %+v, want family brief without title", invite.Data.Space)
+		}
+	})
+
+	t.Run("neighbour_role", func(t *testing.T) {
+		db := newFriendshipTestDB(t)
+		response, err := CreateFriendshipInvite(userCtx(fsAdultA), CreateFriendshipInviteRequest{
+			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+			Role:         dbo4linkage.RelationshipRoleNeighbour,
+		})
+		if err != nil {
+			t.Fatalf("CreateFriendshipInvite() error: %v", err)
+		}
+		invite := facade4invitus.NewInviteEntry(response.ID)
+		if err = db.Get(context.Background(), invite.Record); err != nil {
+			t.Fatalf("failed to read created invite: %v", err)
+		}
+		if want := []string{dbo4linkage.RelationshipRoleNeighbour}; !slices.Equal(invite.Data.Roles, want) {
+			t.Errorf("invite roles = %v, want %v", invite.Data.Roles, want)
+		}
+	})
+
+	t.Run("rejections", func(t *testing.T) {
+		tests := []struct {
+			name    string
+			asUser  string
+			request CreateFriendshipInviteRequest
+			wantErr error // nil = any error
+		}{
+			{
+				name:    "non_adult_member",
+				asUser:  fsChildB,
+				request: CreateFriendshipInviteRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceY}},
+				wantErr: ErrNotAdultMember,
+			},
+			{
+				name:    "non_member",
+				asUser:  fsRandom,
+				request: CreateFriendshipInviteRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}},
+				wantErr: facade.ErrUnauthorized,
+			},
+			{
+				name:    "adult_of_another_space",
+				asUser:  fsAdultB,
+				request: CreateFriendshipInviteRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}},
+				wantErr: facade.ErrUnauthorized,
+			},
+			{
+				name:    "missing_space_id",
+				asUser:  fsAdultA,
+				request: CreateFriendshipInviteRequest{},
+			},
+			{
+				name:   "unsupported_role",
+				asUser: fsAdultA,
+				request: CreateFriendshipInviteRequest{
+					SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+					Role:         "bff",
+				},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				db := newFriendshipTestDB(t)
+				_, err := CreateFriendshipInvite(userCtx(tt.asUser), tt.request)
+				if err == nil {
+					t.Fatal("CreateFriendshipInvite() expected an error")
+				}
+				if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+					t.Errorf("CreateFriendshipInvite() error = %v, want %v", err, tt.wantErr)
+				}
+				if n := countFriendshipInvites(t, db); n != 0 {
+					t.Errorf("invites created by a rejected request: %d, want 0", n)
+				}
+			})
+		}
+	})
+}
+
+// TestAcceptFriendshipInvite_BefriendTwoSpaces verifies the acceptance
+// criterion yardius/yardius-mvp#ac:befriend-two-spaces end to end.
+func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
+	db := newFriendshipTestDB(t)
+
+	// Given an adult member A of family Space X creates a friendship invite link
+	invite := mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
+
+	// ...and an adult member B of family Space Y opens it. When B accepts:
+	response, err := AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+		InviteID:  invite.ID,
+		Pin:       invite.Pin,
+		ToSpaceID: fsSpaceY,
+	})
+	if err != nil {
+		t.Fatalf("AcceptFriendshipInvite() error: %v", err)
+	}
+	if response.InvitingSpaceID != fsSpaceX || response.ToSpaceID != fsSpaceY {
+		t.Errorf("response spaces = (%q, %q), want (%q, %q)",
+			response.InvitingSpaceID, response.ToSpaceID, fsSpaceX, fsSpaceY)
+	}
+	if response.Role != dbo4linkage.RelationshipRoleFriend {
+		t.Errorf("response role = %q, want %q", response.Role, dbo4linkage.RelationshipRoleFriend)
+	}
+
+	// Then a `friend` edge exists between Space X and Space Y (visible from
+	// both sides — checked on the raw linkage records here; via the
+	// ListFriendSpaces API in TestListFriendSpaces).
+	for _, edge := range []struct{ from, to coretypes.SpaceID }{
+		{fsSpaceX, fsSpaceY},
+		{fsSpaceY, fsSpaceX},
+	} {
+		item := readFriendshipEdge(t, db, edge.from, edge.to)
+		if item == nil {
+			t.Fatalf("expected a friendship edge from %q to %q", edge.from, edge.to)
+		}
+		if _, ok := item.RolesOfItem[dbo4linkage.RelationshipRoleFriend]; !ok {
+			t.Errorf("edge %q→%q rolesOfItem = %v, want to contain %q",
+				edge.from, edge.to, item.RolesOfItem, dbo4linkage.RelationshipRoleFriend)
+		}
+	}
+
+	// ...and B is NOT a member of Space X:
+	if userIDs := readSpaceUserIDs(t, db, fsSpaceX); !slices.Equal(userIDs, []string{fsAdultA}) {
+		t.Errorf("space X userIDs = %v, want [%s] only", userIDs, fsAdultA)
+	}
+	if spaceIDs := readUserSpaceIDs(t, db, fsAdultB); !slices.Equal(spaceIDs, []string{string(fsSpaceY)}) {
+		t.Errorf("user B spaces = %v, want [%s] only", spaceIDs, fsSpaceY)
+	}
+
+	// ...and no member of X joined Space Y:
+	if userIDs := readSpaceUserIDs(t, db, fsSpaceY); !slices.Equal(userIDs, []string{fsAdultB, fsChildB}) {
+		t.Errorf("space Y userIDs = %v, want [%s %s] only", userIDs, fsAdultB, fsChildB)
+	}
+	if spaceIDs := readUserSpaceIDs(t, db, fsAdultA); !slices.Equal(spaceIDs, []string{string(fsSpaceX)}) {
+		t.Errorf("user A spaces = %v, want [%s] only", spaceIDs, fsSpaceX)
+	}
+
+	// The invite is single-use: it is now accepted and can not be claimed again.
+	if _, err = AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+		InviteID:  invite.ID,
+		Pin:       invite.Pin,
+		ToSpaceID: fsSpaceY,
+	}); err == nil {
+		t.Error("expected an error when accepting an already accepted invite")
+	}
+}
+
+func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
+	newInvite := func(t *testing.T) CreateFriendshipInviteResponse {
+		return mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
+	}
+	tests := []struct {
+		name    string
+		asUser  string
+		request func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest
+		wantErr error // nil = any error
+	}{
+		{
+			name:   "non_adult_claimer",
+			asUser: fsChildB,
+			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin, ToSpaceID: fsSpaceY}
+			},
+			wantErr: ErrNotAdultMember,
+		},
+		{
+			name:   "claimer_not_member_of_accepting_space",
+			asUser: fsRandom,
+			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin, ToSpaceID: fsSpaceY}
+			},
+			wantErr: facade.ErrUnauthorized,
+		},
+		{
+			name:   "wrong_pin",
+			asUser: fsAdultB,
+			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: "0000", ToSpaceID: fsSpaceY}
+			},
+		},
+		{
+			name:   "accepting_for_the_inviting_space",
+			asUser: fsAdultA,
+			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin, ToSpaceID: fsSpaceX}
+			},
+		},
+		{
+			name:   "missing_to_space_id",
+			asUser: fsAdultB,
+			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newFriendshipTestDB(t)
+			invite := newInvite(t)
+			if _, err := AcceptFriendshipInvite(userCtx(tt.asUser), tt.request(invite)); err == nil {
+				t.Fatal("AcceptFriendshipInvite() expected an error")
+			} else if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+				t.Errorf("AcceptFriendshipInvite() error = %v, want %v", err, tt.wantErr)
+			}
+			// A failed accept must not leave any friendship edge behind.
+			if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
+				t.Error("failed accept left a friendship edge behind")
+			}
+		})
+	}
+}
+
+func TestListFriendSpaces(t *testing.T) {
+	t.Run("empty_before_accept", func(t *testing.T) {
+		newFriendshipTestDB(t)
+		response, err := ListFriendSpaces(userCtx(fsAdultA), ListFriendSpacesRequest{
+			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+		})
+		if err != nil {
+			t.Fatalf("ListFriendSpaces() error: %v", err)
+		}
+		if len(response.FriendSpaces) != 0 {
+			t.Errorf("friend spaces = %v, want none", response.FriendSpaces)
+		}
+	})
+
+	t.Run("visible_from_both_sides_after_accept", func(t *testing.T) {
+		newFriendshipTestDB(t)
+		mustBefriendXY(t)
+		for _, side := range []struct {
+			asUser        string
+			spaceID       coretypes.SpaceID
+			friendSpaceID coretypes.SpaceID
+		}{
+			{fsAdultA, fsSpaceX, fsSpaceY},
+			{fsAdultB, fsSpaceY, fsSpaceX},
+			{fsChildB, fsSpaceY, fsSpaceX}, // any member may read the list
+		} {
+			response, err := ListFriendSpaces(userCtx(side.asUser), ListFriendSpacesRequest{
+				SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: side.spaceID},
+			})
+			if err != nil {
+				t.Fatalf("ListFriendSpaces(%s as %s) error: %v", side.spaceID, side.asUser, err)
+			}
+			if len(response.FriendSpaces) != 1 {
+				t.Fatalf("ListFriendSpaces(%s) = %+v, want exactly 1 friend", side.spaceID, response.FriendSpaces)
+			}
+			friend := response.FriendSpaces[0]
+			if friend.ID != side.friendSpaceID {
+				t.Errorf("friend of %s = %q, want %q", side.spaceID, friend.ID, side.friendSpaceID)
+			}
+			if want := []dbo4linkage.RelationshipRoleID{dbo4linkage.RelationshipRoleFriend}; !slices.Equal(friend.Roles, want) {
+				t.Errorf("friend roles = %v, want %v", friend.Roles, want)
+			}
+		}
+	})
+
+	t.Run("non_member_is_rejected", func(t *testing.T) {
+		newFriendshipTestDB(t)
+		mustBefriendXY(t)
+		if _, err := ListFriendSpaces(userCtx(fsRandom), ListFriendSpacesRequest{
+			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+		}); !errors.Is(err, facade.ErrUnauthorized) {
+			t.Errorf("ListFriendSpaces() error = %v, want %v", err, facade.ErrUnauthorized)
+		}
+	})
+}
+
+func TestRemoveFriendship(t *testing.T) {
+	assertNoEdge := func(t *testing.T, db dal.DB) {
+		t.Helper()
+		if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil {
+			t.Error("edge X→Y still present after removal")
+		}
+		if readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
+			t.Error("edge Y→X still present after removal")
+		}
+	}
+
+	t.Run("adult_of_either_side_removes_edge_on_both_spaces", func(t *testing.T) {
+		sides := []struct {
+			name          string
+			asUser        string
+			spaceID       coretypes.SpaceID
+			friendSpaceID coretypes.SpaceID
+		}{
+			{"inviting_side", fsAdultA, fsSpaceX, fsSpaceY},
+			{"accepting_side", fsAdultB, fsSpaceY, fsSpaceX},
+		}
+		for _, side := range sides {
+			t.Run(side.name, func(t *testing.T) {
+				db := newFriendshipTestDB(t)
+				mustBefriendXY(t)
+				if err := RemoveFriendship(userCtx(side.asUser), RemoveFriendshipRequest{
+					SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: side.spaceID},
+					FriendSpaceID: side.friendSpaceID,
+				}); err != nil {
+					t.Fatalf("RemoveFriendship() error: %v", err)
+				}
+				assertNoEdge(t, db)
+				// The removed friend disappears from both friends lists.
+				for _, list := range []struct {
+					asUser  string
+					spaceID coretypes.SpaceID
+				}{{fsAdultA, fsSpaceX}, {fsAdultB, fsSpaceY}} {
+					response, err := ListFriendSpaces(userCtx(list.asUser), ListFriendSpacesRequest{
+						SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: list.spaceID},
+					})
+					if err != nil {
+						t.Fatalf("ListFriendSpaces(%s) error: %v", list.spaceID, err)
+					}
+					if len(response.FriendSpaces) != 0 {
+						t.Errorf("ListFriendSpaces(%s) = %+v, want none", list.spaceID, response.FriendSpaces)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("rejections", func(t *testing.T) {
+		tests := []struct {
+			name     string
+			asUser   string
+			request  RemoveFriendshipRequest
+			wantErr  error // nil = any error
+			befriend bool
+		}{
+			{
+				name:     "non_adult_member",
+				asUser:   fsChildB,
+				request:  RemoveFriendshipRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceY}, FriendSpaceID: fsSpaceX},
+				wantErr:  ErrNotAdultMember,
+				befriend: true,
+			},
+			{
+				name:     "non_member",
+				asUser:   fsRandom,
+				request:  RemoveFriendshipRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}, FriendSpaceID: fsSpaceY},
+				wantErr:  facade.ErrUnauthorized,
+				befriend: true,
+			},
+			{
+				name:    "no_friendship_edge",
+				asUser:  fsAdultA,
+				request: RemoveFriendshipRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}, FriendSpaceID: fsSpaceY},
+				wantErr: ErrFriendshipNotFound,
+			},
+			{
+				name:    "same_space",
+				asUser:  fsAdultA,
+				request: RemoveFriendshipRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}, FriendSpaceID: fsSpaceX},
+			},
+			{
+				name:    "missing_friend_space_id",
+				asUser:  fsAdultA,
+				request: RemoveFriendshipRequest{SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX}},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				db := newFriendshipTestDB(t)
+				if tt.befriend {
+					mustBefriendXY(t)
+				}
+				err := RemoveFriendship(userCtx(tt.asUser), tt.request)
+				if err == nil {
+					t.Fatal("RemoveFriendship() expected an error")
+				}
+				if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+					t.Errorf("RemoveFriendship() error = %v, want %v", err, tt.wantErr)
+				}
+				if tt.befriend {
+					// The edge must survive a rejected removal — on both sides.
+					if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) == nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) == nil {
+						t.Error("rejected removal deleted the friendship edge")
+					}
+				}
+			})
+		}
+	})
+}
+
+// TestFriendshipRoundTrip re-establishes a friendship after removal — the
+// invite→accept→remove→invite→accept lifecycle.
+func TestFriendshipRoundTrip(t *testing.T) {
+	db := newFriendshipTestDB(t)
+	mustBefriendXY(t)
+	if err := RemoveFriendship(userCtx(fsAdultA), RemoveFriendshipRequest{
+		SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
+		FriendSpaceID: fsSpaceY,
+	}); err != nil {
+		t.Fatalf("RemoveFriendship() error: %v", err)
+	}
+	mustBefriendXY(t) // a fresh invite is required: invites are single-use
+	if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) == nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) == nil {
+		t.Error("friendship not re-established after removal")
+	}
+}

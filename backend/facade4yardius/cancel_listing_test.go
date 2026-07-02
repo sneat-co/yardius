@@ -67,6 +67,33 @@ func TestCancelListing_ClosesListingAndAppendsLog(t *testing.T) {
 	}
 }
 
+// Cancel declines all pending requests (REQ owner-cancel): every pending
+// request moves to `declined` with one decline log entry each, in the same
+// transaction that closes the listing.
+func TestCancelListing_DeclinesPendingRequests(t *testing.T) {
+	db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+
+	mustCancel(t, testSpaceID, listingID)
+
+	if got := readListing(t, db, testSpaceID, listingID).State; got != dbo4yardius.StateClosed {
+		t.Errorf("listing state = %q, want closed", got)
+	}
+	for _, requestID := range []string{first.ID, second.ID} {
+		if got := readRequest(t, db, listingID, requestID).Status; got != dbo4yardius.RequestStatusDeclined {
+			t.Errorf("request %q status = %q, want declined", requestID, got)
+		}
+	}
+	log := readLog(t, db, testSpaceID, listingID)
+	if got := countEvents(log, dbo4yardius.EventDecline); got != 2 {
+		t.Errorf("log has %d decline events, want 2 (one per pending request)", got)
+	}
+	if got := countEvents(log, dbo4yardius.EventCancel); got != 1 {
+		t.Errorf("log has %d cancel events, want 1", got)
+	}
+}
+
 // Verifies: yardius/yardius-mvp#ac:persistence-layout (writes are rejected
 // for non-members of the owning Space): a non-member cannot cancel.
 func TestCancelListing_NonMemberRejected(t *testing.T) {
@@ -105,8 +132,8 @@ func TestCancelListing_AlreadyClosedRejected(t *testing.T) {
 }
 
 // Cancel is allowed while the listing is open and BEFORE borrowed/transferred
-// (REQ owner-cancel). Mid-lifecycle states are seeded raw: the requests
-// machinery that reaches them arrives in a later task.
+// (REQ owner-cancel). Mid-lifecycle states are seeded raw so each case tests
+// exactly one state without walking the whole lifecycle.
 func TestCancelListing_StateMatrix(t *testing.T) {
 	for _, tc := range []struct {
 		listingType dbo4yardius.ListingType
