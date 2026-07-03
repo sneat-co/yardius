@@ -5,12 +5,16 @@ import { SneatApiService } from '@sneat/api';
 import {
   approveRequestEndpoint,
   cancelListingEndpoint,
+  claimListingEndpoint,
   confirmHandoverEndpoint,
   confirmReturnEndpoint,
   declineRequestEndpoint,
   getListingEndpoint,
+  getMyRequestsEndpoint,
   getOurListingsEndpoint,
   publishListingEndpoint,
+  requestToBorrowEndpoint,
+  withdrawRequestEndpoint,
   YardiusListingService,
 } from './yardius-listing.service';
 
@@ -91,5 +95,25 @@ describe('YardiusListingService', () => {
     const params = api.get.mock.calls[0][1] as HttpParams;
     expect(params.get('spaceID')).toBe('s1');
     expect(params.get('listingID')).toBe('l1');
+  });
+
+  it('requestToBorrow / withdrawRequest POST to their endpoints', () => {
+    const request = { spaceID: 's1', ownerSpaceID: 's2', listingID: 'l1' };
+    service.requestToBorrow(request).subscribe();
+    expect(api.post).toHaveBeenCalledWith(requestToBorrowEndpoint, request);
+    const withdraw = { ...request, requestID: 'r1' };
+    service.withdrawRequest(withdraw).subscribe();
+    expect(api.post).toHaveBeenCalledWith(withdrawRequestEndpoint, withdraw);
+  });
+
+  it('claimListing POSTs to the claim endpoint', () => {
+    const request = { spaceID: 's1', ownerSpaceID: 's2', listingID: 'l1' };
+    service.claimListing(request).subscribe();
+    expect(api.post).toHaveBeenCalledWith(claimListingEndpoint, request);
+  });
+
+  it('getMyRequests GETs the my-requests endpoint', () => {
+    service.getMyRequests().subscribe();
+    expect(api.get).toHaveBeenCalledWith(getMyRequestsEndpoint);
   });
 });

@@ -11,3 +11,8 @@ export * from './lib/listing-ui';
 export * from './lib/publish-listing-page.component';
 export * from './lib/listing-details-page.component';
 export * from './lib/our-listings-page.component';
+
+export * from './lib/viewer-listing-routes';
+export * from './lib/viewer-listing-ui';
+export * from './lib/available-listings-page.component';
+export * from './lib/my-requests-page.component';

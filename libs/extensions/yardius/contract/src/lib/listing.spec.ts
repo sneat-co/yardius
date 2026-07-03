@@ -4,6 +4,7 @@ import {
   isListingVisibilityAllowed,
   isOpenListingState,
   LISTING_VISIBILITY_CEILING,
+  listingRequestStatusLabel,
   listingStateLabel,
   listingTypeLabel,
   listingVisibilityLabel,
@@ -70,6 +71,11 @@ describe('listing state helpers', () => {
   it('labels states title-cased', () => {
     expect(listingStateLabel('available')).toBe('Available');
     expect(listingStateLabel('transferred')).toBe('Transferred');
+  });
+
+  it('labels request/claim statuses title-cased', () => {
+    expect(listingRequestStatusLabel('pending')).toBe('Pending');
+    expect(listingRequestStatusLabel('withdrawn')).toBe('Withdrawn');
   });
 });
 

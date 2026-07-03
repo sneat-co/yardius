@@ -6,6 +6,7 @@ import {
   IApproveRequestResponse,
   IGetListingResult,
   IGetListingsResponse,
+  IGetMyRequestsResponse,
   IListingActionRequest,
   IListingActionResponse,
   IListingDto,
@@ -23,6 +24,7 @@ import {
 export const publishListingEndpoint = 'yardius/publish_listing';
 export const cancelListingEndpoint = 'yardius/cancel_listing';
 export const requestToBorrowEndpoint = 'yardius/request_to_borrow';
+export const claimListingEndpoint = 'yardius/claim_listing';
 export const withdrawRequestEndpoint = 'yardius/withdraw_request';
 export const approveRequestEndpoint = 'yardius/approve_request';
 export const declineRequestEndpoint = 'yardius/decline_request';
@@ -31,6 +33,7 @@ export const confirmReturnEndpoint = 'yardius/confirm_return';
 export const getAvailableListingsEndpoint = 'yardius/get_available_listings';
 export const getOurListingsEndpoint = 'yardius/get_our_listings';
 export const getListingEndpoint = 'yardius/get_listing';
+export const getMyRequestsEndpoint = 'yardius/get_my_requests';
 
 /**
  * Concrete {@link IYardiusListingService} bound to
@@ -41,6 +44,10 @@ export const getListingEndpoint = 'yardius/get_listing';
  * yardius Go facades. The owner-side actions (publish/cancel/approve/decline/
  * handover/return) are wired here against the contract; some of their live
  * backends land in sibling tasks and are exercised end-to-end by Task 12.
+ *
+ * The viewer-side actions (requestToBorrow/claimListing/withdrawRequest) have
+ * live Go facades (facade4yardius.RequestToBorrow/ClaimListing/WithdrawRequest)
+ * as of Task 12. `getMyRequests` does not yet — see its contract doc comment.
  */
 @Injectable()
 export class YardiusListingService implements IYardiusListingService {
@@ -62,6 +69,12 @@ export class YardiusListingService implements IYardiusListingService {
     request: IRequestToBorrowRequest,
   ): Observable<IListingActionResponse> {
     return this.sneatApiService.post(requestToBorrowEndpoint, request);
+  }
+
+  public claimListing(
+    request: IRequestToBorrowRequest,
+  ): Observable<IListingActionResponse> {
+    return this.sneatApiService.post(claimListingEndpoint, request);
   }
 
   public withdrawRequest(
@@ -115,5 +128,9 @@ export class YardiusListingService implements IYardiusListingService {
       getListingEndpoint,
       new HttpParams({ fromObject: { spaceID, listingID } }),
     );
+  }
+
+  public getMyRequests(): Observable<IGetMyRequestsResponse> {
+    return this.sneatApiService.get(getMyRequestsEndpoint);
   }
 }

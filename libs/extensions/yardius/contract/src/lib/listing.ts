@@ -124,6 +124,11 @@ export function listingStateLabel(state: ListingState): string {
   return state.charAt(0).toUpperCase() + state.slice(1);
 }
 
+/** Human display label of a listing request/claim status (title-cased wire value). */
+export function listingRequestStatusLabel(status: ListingRequestStatus): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 /** True when `listingVisibility` is within the asset's visibility ceiling. */
 export function isListingVisibilityAllowed(
   assetVisibility: AssetusVisibility,
@@ -258,23 +263,67 @@ export interface IWithdrawRequestRequest extends IRequestToBorrowRequest {
   readonly requestID: string;
 }
 
-// Discovery endpoint (yardius-contract: listings-endpoint.ts; served by
-// `yardius/get_available_listings` per REQ backend-mediated-query).
+// Discovery endpoint (mirrors the Go facade4yardius.GetAvailableListings /
+// AvailableListing shape exactly — backend.facade4yardius/available_listings.go
+// is the source of truth; there is no separate yardius-contract npm package
+// definition of this endpoint yet).
 
-/** Why a group of listings is visible to the caller. */
-export type ListingsGroupReason = 'member' | 'friend';
+/** How the caller can see a returned listing (labelled by the backend). */
+export type AvailableListingSource = 'member' | 'friend';
 
-/** Open Listings of one owning Space, labelled by the backend. */
-export interface IListingsSpaceGroup {
+/**
+ * One open listing visible to the caller, labelled by its owning Space. The
+ * response is a FLAT list — grouping by owning Space (REQ this-screen:
+ * "Available from your friends and spaces" groups by Space) is a client-side
+ * concern; see `groupAvailableListingsBySpace` in `@sneat/extension-yardius-shared`.
+ */
+export interface IAvailableListingDto {
   readonly spaceID: string;
-  readonly spaceTitle: string;
-  readonly reason: ListingsGroupReason;
-  readonly listings: readonly IListingDto[];
+  /** Backend-resolved; empty for `member`-source listings (the caller's own display name is already known client-side). */
+  readonly spaceTitle?: string;
+  readonly listingID: string;
+  readonly assetID: string;
+  readonly type: ListingType;
+  readonly state: ListingState;
+  readonly visibility: ListingVisibility;
+  readonly source: AvailableListingSource;
 }
 
 /** Response of `yardius/get_available_listings`. */
 export interface IGetListingsResponse {
-  readonly groups: readonly IListingsSpaceGroup[];
+  readonly listings: readonly IAvailableListingDto[];
+}
+
+// ---------------------------------------------------------------------------
+// Viewer's own outstanding requests/claims ("My requests" screen, Task 12).
+//
+// NOTE: unlike get_available_listings (backed by facade4yardius.GetAvailableListings)
+// and claim_listing/request_to_borrow/withdraw_request (backed by
+// facade4yardius.ClaimListing/RequestToBorrow/WithdrawRequest), there is no
+// Go facade for this endpoint yet — no reverse index from requester Space to
+// the listings they've requested/claimed exists in dbo4yardius.YardiusSpaceDbo
+// today. This DTO/method is defined ahead of that backend work, the same way
+// `getOurListings`/`getListing` were defined ahead of their (still-missing)
+// facades in Task 10.
+
+/** One of the viewer's own requests/claims, across every listing they've acted on. */
+export interface IMyRequestDto {
+  /** The request/claim ID (what `withdrawRequest` needs as `requestID`). */
+  readonly id: string;
+  /** The Space that owns the requested/claimed listing. */
+  readonly ownerSpaceID: string;
+  readonly ownerSpaceTitle?: string;
+  readonly listingID: string;
+  readonly assetID: string;
+  readonly type: ListingType;
+  readonly status: ListingRequestStatus;
+  /** ISO timestamp, server-assigned at creation. */
+  readonly createdAt: string;
+}
+
+/** Response of `yardius/get_my_requests`. */
+export interface IGetMyRequestsResponse {
+  readonly requests: readonly IMyRequestDto[];
 }
 
 /** One listing + its requests, as needed by the listing details screen. */
@@ -310,6 +359,20 @@ export interface IYardiusListingService {
     request: IRequestToBorrowRequest,
   ): Observable<IListingActionResponse>;
 
+  /**
+   * Claims a `giveaway` Listing owned by another Space (mirrors
+   * `requestToBorrow` for the give-away lifecycle — same request shape:
+   * `spaceID` is the CLAIMANT's own Space, `ownerSpaceID` the Listing's).
+   */
+  claimListing(
+    request: IRequestToBorrowRequest,
+  ): Observable<IListingActionResponse>;
+
+  /**
+   * Withdraws the caller's own PENDING request or claim. One operation for
+   * both lifecycles — `dbo4yardius.ListingRequestDbo` (and its withdraw
+   * facade) is shared between borrow requests and give-away claims.
+   */
   withdrawRequest(
     request: IWithdrawRequestRequest,
   ): Observable<IListingActionResponse>;
@@ -330,7 +393,11 @@ export interface IYardiusListingService {
     request: IListingActionRequest,
   ): Observable<IListingActionResponse>;
 
-  /** All open listings available to the caller, grouped by owning Space. */
+  /**
+   * All open listings available to the caller (across their member Spaces
+   * and those Spaces' direct friend edges), flat — group by owning Space
+   * client-side via `groupAvailableListingsBySpace`.
+   */
   getAvailableListings(): Observable<IGetListingsResponse>;
 
   /** The open listings of the caller's own Space (the "our listings" view). */
@@ -338,6 +405,9 @@ export interface IYardiusListingService {
 
   /** One listing of the given Space, with its requests when served. */
   getListing(spaceID: string, listingID: string): Observable<IGetListingResult>;
+
+  /** The caller's own outstanding requests/claims, across every listing (the "my requests" view). */
+  getMyRequests(): Observable<IGetMyRequestsResponse>;
 }
 
 export const YARDIUS_LISTING_SERVICE =
