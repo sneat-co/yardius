@@ -27,6 +27,10 @@
   // Do it once in the Cloudflare dashboard (or with a DNS-scoped token), then
   // CI keeps the worker in sync. See docs/HOSTING.md.
   "routes": [
-    { "pattern": "yardius.app", "custom_domain": true }
+    { "pattern": "yardius.app", "custom_domain": true },
+    // Legacy domain — attached so worker.js can 301 it (and its www) to the
+    // canonical yardius.app. www.yardius.com stays on its existing proxied
+    // CNAME (a parking page) until that record is repointed to this worker.
+    { "pattern": "yardius.com", "custom_domain": true }
   ]
 }

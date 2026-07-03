@@ -32,6 +32,20 @@ function isReservedPublicPath(pathname) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Canonical-host redirect: the legacy yardius.com domain (and its www) 301s
+    // to yardius.app, preserving path + query. yardius.com is attached to this
+    // Worker as a Custom Domain so the request reaches here. (A zone Redirect
+    // Rule is the lighter-weight alternative but needs Zone:DNS/Redirect edit
+    // scope; this Worker-side redirect only needs the workers custom-domain
+    // capability.)
+    if (url.hostname === 'yardius.com' || url.hostname === 'www.yardius.com') {
+      url.hostname = 'yardius.app';
+      url.protocol = 'https:';
+      url.port = '';
+      return Response.redirect(url.toString(), 301);
+    }
+
     const p = url.pathname;
 
     // Legacy /pwa/* backward compatibility -> root-mounted route (permanent).
