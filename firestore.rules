@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// Yardius Firestore security rules — yardius/yardius-mvp#ac:no-direct-foreign-reads.
+//
+// Like other Sneat extensions (see eventius/firestore.rules), PRODUCTION rules
+// are deployed from the shared sneat-firebase repo, NOT from this extension
+// repo. This file is the authoritative yardius rule fragment (to be merged into
+// the shared production rules) and the source the local emulator tests in
+// firestore.rules.test.mjs load.
+//
+// Security invariant: a client may read a Space's yardius records ONLY when it
+// is a member of that Space. Cross-Space ("Friends"-visible) discovery is
+// exclusively backend-mediated — facade4yardius.GetAvailableListings resolves
+// friend edges server-side via the Admin SDK, which BYPASSES these rules — so
+// clients never read foreign-space yardius documents directly. All client
+// writes are denied; every yardius mutation goes through the membership-gated
+// backend facade (also Admin SDK).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // A signed-in user is a member of a Space when their uid is in the Space
+    // document's userIDs array (dbmodels.WithUserIDs, firestore field `userIDs`).
+    function isYardiusSpaceMember(spaceID) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/spaces/$(spaceID))
+        && request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceID)).data.userIDs;
+    }
+
+    // Yardius records live under /spaces/{spaceID}/ext/yardius (the module
+    // entry) and its descendants /spaces/{spaceID}/ext/yardius/listings/... and
+    // .../listings/{listingID}/log/... . Direct client reads are allowed only
+    // to members of the OWNING Space; a non-member (a friend Space's member or
+    // any other foreign Space) is denied and must use the backend discovery
+    // endpoint. Writes are backend-only.
+    match /spaces/{spaceID}/ext/yardius {
+      allow read: if isYardiusSpaceMember(spaceID);
+      allow write: if false;
+
+      match /{document=**} {
+        allow read: if isYardiusSpaceMember(spaceID);
+        allow write: if false;
+      }
+    }
+  }
+}

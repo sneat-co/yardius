@@ -4,3 +4,4 @@
 // exported from here.
 
 export * from './lib/friendship';
+export * from './lib/listing';

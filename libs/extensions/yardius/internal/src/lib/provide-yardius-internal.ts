@@ -1,6 +1,10 @@
 import { Provider } from '@angular/core';
-import { YARDIUS_FRIENDSHIP_SERVICE } from '@sneat/extension-yardius-contract';
+import {
+  YARDIUS_FRIENDSHIP_SERVICE,
+  YARDIUS_LISTING_SERVICE,
+} from '@sneat/extension-yardius-contract';
 import { YardiusFriendshipService } from './yardius-friendship.service';
+import { YardiusListingService } from './yardius-listing.service';
 
 // The extension's single root register function: binds EVERY always-on contract
 // token to its concrete implementation in one place, so a host enables the whole
@@ -19,6 +23,11 @@ export function provideYardiusInternal(): Provider[] {
     {
       provide: YARDIUS_FRIENDSHIP_SERVICE,
       useExisting: YardiusFriendshipService,
+    },
+    YardiusListingService,
+    {
+      provide: YARDIUS_LISTING_SERVICE,
+      useExisting: YardiusListingService,
     },
   ];
 }
