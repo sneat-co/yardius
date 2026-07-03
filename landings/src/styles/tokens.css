@@ -1,0 +1,35 @@
+/*
+ * Yardius.app design tokens — "neighbourly sharing, warm and grounded".
+ * Terracotta/amber primary — deliberately distinct from Assetus's
+ * indigo+gold, ReQuoter's teal-green, RSVP.express's warm coral, and
+ * SizeChart's indigo.
+ */
+:root {
+  /* Brand */
+  --brand-primary: #c2410c;        /* primary — CTAs, accents (terracotta) */
+  --brand-primary-strong: #9a3412; /* hover / shade */
+  --brand-accent: #fdba74;         /* light accent */
+  --brand-ink: #2b1a10;            /* primary text + footer */
+  --brand-muted: #78716c;          /* muted text */
+
+  /* Chrome */
+  --brand-bg: #fffaf5;            /* page background */
+  --brand-surface: #ffffff;       /* cards */
+  --brand-soft: #fef3e7;          /* alt section */
+  --brand-hero-1: #fef1e2;        /* hero gradient top */
+  --brand-hero-2: #fde0c2;        /* hero gradient bottom */
+  --brand-border: #f2e2d0;
+  --brand-danger: #d64545;
+
+  /* Status pills */
+  --brand-live-bg: #ffedd5;
+  --brand-live-ink: #9a3412;
+  --brand-soon-bg: #f2ede7;
+  --brand-soon-ink: #78716c;
+
+  /* Type & shape */
+  --brand-font-sans: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --brand-radius: 16px;
+  --brand-radius-pill: 999px;
+  --brand-shadow: 0 10px 26px rgba(43, 26, 16, 0.12);
+}

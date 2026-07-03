@@ -20,6 +20,9 @@
       ],
       "@sneat/extension-yardius-shared": [
         "./libs/extensions/yardius/shared/src/index.ts"
+      ],
+      "@sneat/extension-yardius-internal": [
+        "./libs/extensions/yardius/internal/src/index.ts"
       ]
     }
   },
