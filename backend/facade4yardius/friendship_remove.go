@@ -44,10 +44,16 @@ func (v RemoveFriendshipRequest) Validate() error {
 // Gates: the caller must be a member of request.SpaceID (membership-gated
 // space worker) AND an adult member of it (requireAdultSpaceMember).
 //
-// NOTE (Task 11 seam): removal here ONLY deletes the edge. Its interaction
-// with pending/in-flight borrow transactions (blocking removal, or expiring
-// requests between the two spaces) is deliberately NOT implemented yet — it
-// lands with the transaction lifecycle machinery in Task 11.
+// Beyond deleting the edge, removal also settles the sharing state that the
+// edge enabled, in the SAME transaction: every PENDING borrow request /
+// give-away claim BETWEEN the two spaces (in either direction) is auto-declined
+// (yardius/yardius-mvp#ac:friendship-removal-revokes-visibility). Transactions
+// already at or past `approved`/`claimed` are not pending, so they are left to
+// complete through their normal lifecycle
+// (yardius/yardius-mvp#ac:removal-preserves-inflight-borrow). Friends-visibility
+// of listings is revoked implicitly: the discovery endpoint re-checks friend
+// edges live on every call, so once the edge is gone the ex-friend's
+// Friends-visible listings stop being returned in either direction.
 func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipRequest) (err error) {
 	if err = request.Validate(); err != nil {
 		return
@@ -106,6 +112,18 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 			if !removed {
 				return fmt.Errorf("%w: no friendship edge between spaces %s and %s",
 					ErrFriendshipNotFound, request.SpaceID, request.FriendSpaceID)
+			}
+
+			// Settle the sharing state the edge enabled: auto-decline pending
+			// requests/claims between the two spaces, in both directions, within
+			// this same transaction. In-flight (approved/claimed) transactions
+			// are not pending and are left untouched.
+			declined := make(map[string]bool)
+			if err = autoDeclinePendingBetween(ctx, tx, request.SpaceID, request.FriendSpaceID, params.Started, params.UserID(), declined); err != nil {
+				return err
+			}
+			if err = autoDeclinePendingBetween(ctx, tx, request.FriendSpaceID, request.SpaceID, params.Started, params.UserID(), declined); err != nil {
+				return err
 			}
 			return nil
 		})
