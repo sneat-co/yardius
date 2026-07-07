@@ -31,4 +31,8 @@ export const yardiusAppEnvironmentConfig: IEnvironmentConfig =
     // Full-page redirect sign-in is the robust default for a freshly-deployed
     // domain. BaseAppComponent completes it via getRedirectResult().
     signInMethod: 'redirect',
+    // GA4 for yardius.app — the app reports to the SAME per-domain property/stream
+    // as the yardius.app marketing landing (every hit tagged surface=app). Sends
+    // via gtag through the shared analytics fan-out (see provideSneatAnalytics).
+    googleAnalytics: { measurementId: 'G-DW2RYNNYYT' },
   });
