@@ -10,7 +10,7 @@ import (
 
 // ListingVisibility is a Listing's own visibility.
 //
-// Mirrors LISTING_VISIBILITIES in yardius-contract/src/lib/listing-visibility.ts
+// Mirrors LISTING_VISIBILITIES in ext-yardius/src/lib/listing-visibility.ts
 // (spec display names `Private` / `Members` / `Friends`, persisted as the
 // lowercase wire values below):
 //   - private — visible only to members of the owning Space;
@@ -35,7 +35,7 @@ var ListingVisibilities = []ListingVisibility{
 
 // DefaultListingVisibility is the default listing visibility per
 // REQ listing-visibility-ceiling. Mirrors DEFAULT_LISTING_VISIBILITY in
-// yardius-contract/src/lib/listing-visibility.ts.
+// ext-yardius/src/lib/listing-visibility.ts.
 const DefaultListingVisibility = ListingVisibilityMembers
 
 // ListingVisibilityCeiling maps an asset's Assetus visibility to the listing
@@ -45,9 +45,9 @@ const DefaultListingVisibility = ListingVisibilityMembers
 // the asset's visibility in Assetus first.
 //
 // Mirrors LISTING_VISIBILITY_CEILING in
-// yardius-contract/src/lib/listing-visibility.ts; the keys are the Assetus
+// ext-yardius/src/lib/listing-visibility.ts; the keys are the Assetus
 // visibility wire values mirrored by
-// yardius-contract/src/lib/assetus-visibility.ts (identical to
+// ext-yardius/src/lib/assetus-visibility.ts (identical to
 // const4assetus.Visibility values — Yardius only READS asset visibility).
 var ListingVisibilityCeiling = map[const4assetus.Visibility][]ListingVisibility{
 	const4assetus.VisibilityPrivate:          {ListingVisibilityPrivate},

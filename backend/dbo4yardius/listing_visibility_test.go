@@ -9,7 +9,7 @@ import (
 
 // TestListingVisibilityCeiling_MirrorsContract asserts the full ceiling
 // mapping, value by value, against the table in REQ listing-visibility-ceiling
-// (LISTING_VISIBILITY_CEILING in yardius-contract/src/lib/listing-visibility.ts):
+// (LISTING_VISIBILITY_CEILING in ext-yardius/src/lib/listing-visibility.ts):
 //
 //	private            → {private}
 //	family             → {private, members}
@@ -56,7 +56,7 @@ func TestIsListingVisibilityAllowed(t *testing.T) {
 
 func TestDefaultListingVisibility_IsMembers(t *testing.T) {
 	// Mirrors DEFAULT_LISTING_VISIBILITY in
-	// yardius-contract/src/lib/listing-visibility.ts.
+	// ext-yardius/src/lib/listing-visibility.ts.
 	if DefaultListingVisibility != ListingVisibilityMembers {
 		t.Errorf("DefaultListingVisibility = %q, want members", DefaultListingVisibility)
 	}

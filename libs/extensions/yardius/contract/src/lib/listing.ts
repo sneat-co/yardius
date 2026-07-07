@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 
 // Listing domain + lifecycle contract (yardius/yardius-mvp#ac:publish-borrow-listing).
 //
-// The domain types/consts below MIRROR the yardius-contract npm package
+// The domain types/consts below MIRROR the ext-yardius npm package
 // sources (this workspace does not depend on that package yet — same approach
 // as friendship.ts mirroring its Go DTOs):
 //   - listing.ts            → LISTING_TYPES / IListingDto
@@ -18,7 +18,7 @@ import { Observable } from 'rxjs';
 // *_request.go, confirm_*.go).
 
 // ---------------------------------------------------------------------------
-// Listing type & lifecycle states (yardius-contract: listing.ts,
+// Listing type & lifecycle states (ext-yardius: listing.ts,
 // borrow-state.ts, giveaway-state.ts).
 
 /** A Listing's transaction type: exactly `borrow` or `giveaway` in MVP. */
@@ -58,7 +58,7 @@ export function isOpenListingState(state: ListingState): boolean {
 
 // ---------------------------------------------------------------------------
 // Visibility + the asset-visibility → listing-visibility ceiling
-// (yardius-contract: assetus-visibility.ts, listing-visibility.ts).
+// (ext-yardius: assetus-visibility.ts, listing-visibility.ts).
 
 /** Assetus asset-visibility wire values (source of truth: assetus-mvp contract). */
 export const ASSETUS_VISIBILITIES = [
@@ -140,7 +140,7 @@ export function isListingVisibilityAllowed(
 }
 
 // ---------------------------------------------------------------------------
-// Listing DTOs (yardius-contract: listing.ts; wire shape of the Go
+// Listing DTOs (ext-yardius: listing.ts; wire shape of the Go
 // dbo4yardius.ListingDbo).
 
 /**
@@ -173,7 +173,7 @@ export interface IListingDto extends IListingDbo {
 }
 
 // ---------------------------------------------------------------------------
-// Borrow requests / give-away claims (yardius-contract: listing-request.ts).
+// Borrow requests / give-away claims (ext-yardius: listing-request.ts).
 
 export const LISTING_REQUEST_STATUSES = [
   'pending',
@@ -265,7 +265,7 @@ export interface IWithdrawRequestRequest extends IRequestToBorrowRequest {
 
 // Discovery endpoint (mirrors the Go facade4yardius.GetAvailableListings /
 // AvailableListing shape exactly — backend.facade4yardius/available_listings.go
-// is the source of truth; there is no separate yardius-contract npm package
+// is the source of truth; there is no separate ext-yardius npm package
 // definition of this endpoint yet).
 
 /** How the caller can see a returned listing (labelled by the backend). */

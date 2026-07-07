@@ -4,7 +4,7 @@ The **implementation repo** for the yardius Sneat extension, per the Sneat
 [repository-naming standard](https://github.com/sneat-co/sneat-specs/blob/main/standards/repo-naming.md):
 every Sneat extension is two repos — `yardius` (this repo: Go backend module,
 Angular/Ionic frontend libraries, and — once built — a standalone app) and
-[`yardius-contract`](https://github.com/sneat-co/yardius-contract) (the frozen
+[`ext-yardius`](https://github.com/sneat-co/ext-yardius) (the frozen
 cross-repo contract surface other repos import).
 
 Scaffolded from [`sneat-ext-template`](https://github.com/sneat-co/sneat-ext-template).

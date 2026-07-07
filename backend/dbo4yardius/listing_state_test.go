@@ -7,7 +7,7 @@ import (
 
 // TestBorrowStateTransitions_MirrorContract asserts the borrow transition
 // table, state by state, against BORROW_STATE_TRANSITIONS in
-// yardius-contract/src/lib/borrow-state.ts.
+// ext-yardius/src/lib/borrow-state.ts.
 func TestBorrowStateTransitions_MirrorContract(t *testing.T) {
 	want := StateTransitionTable{
 		"available": {"requested", "closed"},
@@ -22,7 +22,7 @@ func TestBorrowStateTransitions_MirrorContract(t *testing.T) {
 
 // TestGiveawayStateTransitions_MirrorContract asserts the give-away
 // transition table against GIVEAWAY_STATE_TRANSITIONS in
-// yardius-contract/src/lib/giveaway-state.ts.
+// ext-yardius/src/lib/giveaway-state.ts.
 func TestGiveawayStateTransitions_MirrorContract(t *testing.T) {
 	want := StateTransitionTable{
 		"available":   {"claimed", "closed"},

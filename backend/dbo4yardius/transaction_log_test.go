@@ -7,7 +7,7 @@ import (
 )
 
 // TestEventTypes_MirrorContract asserts the closed event-type set against
-// YARDIUS_EVENT_TYPES in yardius-contract/src/lib/transaction-log.ts — the
+// YARDIUS_EVENT_TYPES in ext-yardius/src/lib/transaction-log.ts — the
 // log design must accommodate the full lifecycle even though this module
 // currently appends only publish/cancel.
 func TestEventTypes_MirrorContract(t *testing.T) {

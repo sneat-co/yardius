@@ -12,7 +12,7 @@ import (
 // EventType is a lifecycle event type recorded in a Listing's per-listing
 // transaction log, per REQ transaction-log.
 //
-// Mirrors YARDIUS_EVENT_TYPES in yardius-contract/src/lib/transaction-log.ts.
+// Mirrors YARDIUS_EVENT_TYPES in ext-yardius/src/lib/transaction-log.ts.
 // This task's facade appends only publish/cancel; the remaining types are
 // declared so the log design accommodates the full lifecycle without
 // reshaping (request, withdraw, approve, decline, handover, return, claim,
@@ -60,7 +60,7 @@ const TransactionLogCollection = "log"
 // REQ transaction-log: every lifecycle event is appended with its event type,
 // timestamp, and acting member.
 //
-// Mirrors ITransactionLogEntry in yardius-contract/src/lib/transaction-log.ts
+// Mirrors ITransactionLogEntry in ext-yardius/src/lib/transaction-log.ts
 // (the contract's ISO-string `at` is persisted as a Firestore timestamp). The
 // log is APPEND-ONLY: entries are written with insert-only operations
 // (facade4yardius appends via tx.Insert) and are never mutated or deleted by

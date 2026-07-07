@@ -5,7 +5,7 @@ go 1.26
 require (
 	github.com/dal-go/dalgo v0.62.8
 	github.com/sneat-co/assetus/backend v0.3.0
-	github.com/sneat-co/contactus-ext/backend v0.1.0
+	github.com/sneat-co/ext-contactus/backend v0.1.1
 	github.com/sneat-co/sneat-core-modules v0.42.4-0.20260702085407-506dc26c03f7
 	github.com/sneat-co/sneat-go-core v0.58.2
 	github.com/strongo/random v0.0.1
@@ -20,6 +20,7 @@ require (
 	github.com/bots-go-framework/bots-fw-store v0.10.5 // indirect
 	github.com/crediterra/money v0.3.1 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
+	github.com/sneat-co/contactus-ext/backend v0.1.0 // indirect
 	github.com/strongo/analytics v0.2.5 // indirect
 	github.com/strongo/decimal v0.1.1 // indirect
 	github.com/strongo/delaying v0.2.2 // indirect

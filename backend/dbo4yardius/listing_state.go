@@ -11,8 +11,8 @@ import (
 // lifecycles' states. Which set applies is discriminated by the Listing's
 // `type` (see ListingDbo).
 //
-// Mirrors BORROW_STATES in yardius-contract/src/lib/borrow-state.ts and
-// GIVEAWAY_STATES in yardius-contract/src/lib/giveaway-state.ts (spec display
+// Mirrors BORROW_STATES in ext-yardius/src/lib/borrow-state.ts and
+// GIVEAWAY_STATES in ext-yardius/src/lib/giveaway-state.ts (spec display
 // names are TitleCase; persisted wire values are the lowercase values below).
 type ListingState string
 
@@ -28,7 +28,7 @@ const (
 )
 
 // BorrowStates is the closed set of borrow-listing lifecycle states.
-// Mirrors BORROW_STATES in yardius-contract/src/lib/borrow-state.ts.
+// Mirrors BORROW_STATES in ext-yardius/src/lib/borrow-state.ts.
 var BorrowStates = []ListingState{
 	StateAvailable,
 	StateRequested,
@@ -39,7 +39,7 @@ var BorrowStates = []ListingState{
 }
 
 // GiveawayStates is the closed set of give-away-listing lifecycle states.
-// Mirrors GIVEAWAY_STATES in yardius-contract/src/lib/giveaway-state.ts.
+// Mirrors GIVEAWAY_STATES in ext-yardius/src/lib/giveaway-state.ts.
 var GiveawayStates = []ListingState{
 	StateAvailable,
 	StateClaimed,
@@ -51,11 +51,11 @@ var GiveawayStates = []ListingState{
 // state, the exact set of states it may move to. Any transition not present
 // in the table MUST be rejected.
 //
-// Mirrors StateTransitionTable in yardius-contract/src/lib/state-transitions.ts.
+// Mirrors StateTransitionTable in ext-yardius/src/lib/state-transitions.ts.
 type StateTransitionTable map[ListingState][]ListingState
 
 // BorrowStateTransitions is the legal borrow-lifecycle transition table.
-// Mirrors BORROW_STATE_TRANSITIONS in yardius-contract/src/lib/borrow-state.ts.
+// Mirrors BORROW_STATE_TRANSITIONS in ext-yardius/src/lib/borrow-state.ts.
 var BorrowStateTransitions = StateTransitionTable{
 	StateAvailable: {StateRequested, StateClosed},
 	StateRequested: {StateApproved, StateAvailable, StateClosed},
@@ -66,7 +66,7 @@ var BorrowStateTransitions = StateTransitionTable{
 }
 
 // GiveawayStateTransitions is the legal give-away-lifecycle transition table.
-// Mirrors GIVEAWAY_STATE_TRANSITIONS in yardius-contract/src/lib/giveaway-state.ts.
+// Mirrors GIVEAWAY_STATE_TRANSITIONS in ext-yardius/src/lib/giveaway-state.ts.
 var GiveawayStateTransitions = StateTransitionTable{
 	StateAvailable:   {StateClaimed, StateClosed},
 	StateClaimed:     {StateTransferred, StateClosed},
@@ -100,7 +100,7 @@ func TransitionsFor(t ListingType) StateTransitionTable {
 // given table. A state never legally "transitions" to itself — staying put is
 // the absence of a transition, not a transition.
 //
-// Mirrors canTransition in yardius-contract/src/lib/state-transitions.ts.
+// Mirrors canTransition in ext-yardius/src/lib/state-transitions.ts.
 func CanTransition(table StateTransitionTable, from, to ListingState) bool {
 	return slices.Contains(table[from], to)
 }

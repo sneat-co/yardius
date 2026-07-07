@@ -9,7 +9,7 @@ import (
 
 // ListingType is a Listing's transaction type.
 //
-// Mirrors LISTING_TYPES in yardius-contract/src/lib/listing.ts: exactly
+// Mirrors LISTING_TYPES in ext-yardius/src/lib/listing.ts: exactly
 // `borrow` or `giveaway` (wire values are lowercase). Sell / swap / reserve
 // are explicitly out of MVP scope.
 type ListingType string

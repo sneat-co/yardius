@@ -22,7 +22,7 @@ const ListingsCollection = "listings"
 
 // ListingDbo is a published Listing of an Assetus asset owned by a Space.
 //
-// Mirrors IListingDto in yardius-contract/src/lib/listing.ts. The contract's
+// Mirrors IListingDto in ext-yardius/src/lib/listing.ts. The contract's
 // `id` and `spaceID` fields live in the record key
 // (/spaces/{spaceID}/ext/yardius/listings/{listingID}), not in the persisted
 // data. Per REQ publish-listing the Listing references the Assetus asset BY

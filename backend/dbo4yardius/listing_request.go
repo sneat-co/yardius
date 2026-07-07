@@ -16,7 +16,7 @@ import (
 // `borrow` Listing) or claim (on a `giveaway` Listing) — one shared shape.
 //
 // Mirrors ListingRequestStatus / LISTING_REQUEST_STATUSES in
-// yardius-contract/src/lib/listing-request.ts.
+// ext-yardius/src/lib/listing-request.ts.
 type ListingRequestStatus string
 
 const (
@@ -27,7 +27,7 @@ const (
 )
 
 // ListingRequestStatuses is the closed set of valid listing-request statuses.
-// Mirrors LISTING_REQUEST_STATUSES in yardius-contract/src/lib/listing-request.ts.
+// Mirrors LISTING_REQUEST_STATUSES in ext-yardius/src/lib/listing-request.ts.
 var ListingRequestStatuses = []ListingRequestStatus{
 	RequestStatusPending,
 	RequestStatusApproved,
@@ -65,7 +65,7 @@ const RequestsCollection = "requests"
 // — following the same "subcollection beneath the listing" layout as the
 // transaction log (dbo4yardius.TransactionLogEntryDbo).
 //
-// Mirrors IListingRequestDto in yardius-contract/src/lib/listing-request.ts:
+// Mirrors IListingRequestDto in ext-yardius/src/lib/listing-request.ts:
 // the contract's `id` lives in the record key and the resolved display
 // fields (requesterTitle / requesterSpaceTitle) are NOT persisted here — they
 // are resolved by the read layer when the contactus member/space mount
