@@ -5,8 +5,8 @@
   "prefix": "yardius",
   "sourceRoot": "apps/yardius-app/src",
   "tags": [
-    "type:app",
-    "scope:yardius"
+    "layer:app",
+    "domain:yardius"
   ],
   "targets": {
     "build": {

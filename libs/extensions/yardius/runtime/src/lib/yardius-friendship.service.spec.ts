@@ -1,7 +1,5 @@
 import { HttpParams } from '@angular/common/http';
-import { Injector, runInInjectionContext } from '@angular/core';
 import { of } from 'rxjs';
-import { SneatApiService } from '@sneat/api';
 import {
   acceptFriendshipInviteEndpoint,
   createFriendshipInviteEndpoint,
@@ -16,13 +14,10 @@ describe('YardiusFriendshipService', () => {
 
   beforeEach(() => {
     api = { post: vi.fn(() => of({})), get: vi.fn(() => of({})) };
-    const injector = Injector.create({
-      providers: [{ provide: SneatApiService, useValue: api }],
-    });
-    service = runInInjectionContext(
-      injector,
-      () => new YardiusFriendshipService(),
-    );
+    service = Object.create(
+      YardiusFriendshipService.prototype,
+    ) as YardiusFriendshipService;
+    Object.defineProperty(service, 'sneatApiService', { value: api });
   });
 
   it('createFriendshipInvite POSTs the request to the create endpoint', () => {

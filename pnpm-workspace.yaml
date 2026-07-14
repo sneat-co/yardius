@@ -1,5 +1,6 @@
 packages:
-  - '.'
+  - 'apps/*'
+  - 'libs/**'
 
 allowBuilds:
   '@firebase/util': true

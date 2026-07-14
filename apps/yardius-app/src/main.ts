@@ -10,7 +10,7 @@ import {
 } from '@sneat/app';
 import type { SneatApp } from '@sneat/core';
 import { authRoutes } from '@sneat/auth-ui';
-import { provideYardiusInternal } from '@sneat/extension-yardius-internal';
+import { provideYardius } from '@sneat/extension-yardius';
 import { App } from './app/app';
 import { appRoutes } from './app/app.routes';
 import { yardiusAppEnvironmentConfig } from './environments/environment';
@@ -21,8 +21,8 @@ bootstrapApplication(App, {
     ...getStandardSneatProviders(yardiusAppEnvironmentConfig),
     // Bind the contract tokens (YARDIUS_FRIENDSHIP_SERVICE, YARDIUS_LISTING_SERVICE,
     // …) to their concrete implementations. The app is the composition root and
-    // may wire -internal.
-    ...provideYardiusInternal(),
+    // owns runtime composition.
+    ...provideYardius(),
     // `as SneatApp`: the `yardius` appId isn't in @sneat/core's SneatApp union
     // yet. Remove the cast once @sneat/core allows any string (or once the
     // `yardius` id is registered there).

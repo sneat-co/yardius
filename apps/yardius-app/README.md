@@ -13,7 +13,7 @@ circle — without joining each other's Space or exposing it publicly.
 The same friendships and listings are visible from two surfaces:
 
 1. **Sneat.app extension** — sneat-apps mounts the same
-   `@sneat/extension-yardius-shared` route arrays under its own space route.
+   `@sneat/extension-yardius` route arrays under its own space route.
 2. **yardius.app standalone** — this app mounts the very same
    routes/pages under its own space shell
    (`src/app/space/yardius-space.routes.ts`).
@@ -21,7 +21,7 @@ The same friendships and listings are visible from two surfaces:
 They share one model because they share every layer below the shell:
 
 - **Same libraries** — both surfaces lazy-load the identical page components
-  from `@sneat/extension-yardius-shared`; there is no standalone-only fork of
+  from `@sneat/extension-yardius`; there is no standalone-only fork of
   any Yardius UI.
 - **Same contract package** — all model types (friendship + listing DTOs,
   tokens) come from `@sneat/extension-yardius-contract`, mirrored by the Go
@@ -41,7 +41,7 @@ They share one model because they share every layer below the shell:
 - `/` — authenticated home (the user's spaces).
 - `/space/:spaceType/:spaceID/…` — the space shell
   (`yardius-space.routes.ts`), combining three route arrays exported by
-  `@sneat/extension-yardius-shared`:
+  `@sneat/extension-yardius`:
   - `yardiusFriendshipSpaceRoutes` — `friends`, `new-friend-invite`.
   - `yardiusListingSpaceRoutes` — `our-listings`, `publish-listing`,
     `listing/:id` (owner side).
@@ -57,9 +57,9 @@ signed-in-user row on space routes until one is added.
 
 ## What remains to flip on the real backend
 
-The composition root (`src/main.ts` → `provideYardiusInternal()`) binds the
-contract tokens to their `libs/extensions/yardius/internal` implementations.
-See that library's README for what is backed by the real Go service
+The composition root (`src/main.ts` → `provideYardius()`) binds the contract
+tokens to `libs/extensions/yardius/runtime`. See that library's README for what
+is backed by the real Go service
 (`backend/`, facade4yardius) versus still in-memory/local.
 
 No page, route, or contract changes are needed to flip a binding — both

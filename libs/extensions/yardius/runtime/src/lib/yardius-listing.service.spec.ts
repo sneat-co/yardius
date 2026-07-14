@@ -1,7 +1,5 @@
 import { HttpParams } from '@angular/common/http';
-import { Injector, runInInjectionContext } from '@angular/core';
 import { of } from 'rxjs';
-import { SneatApiService } from '@sneat/api';
 import {
   approveRequestEndpoint,
   cancelListingEndpoint,
@@ -24,13 +22,8 @@ describe('YardiusListingService', () => {
 
   beforeEach(() => {
     api = { post: vi.fn(() => of({})), get: vi.fn(() => of({})) };
-    const injector = Injector.create({
-      providers: [{ provide: SneatApiService, useValue: api }],
-    });
-    service = runInInjectionContext(
-      injector,
-      () => new YardiusListingService(),
-    );
+    service = Object.create(YardiusListingService.prototype) as YardiusListingService;
+    Object.defineProperty(service, 'sneatApiService', { value: api });
   });
 
   it('publishListing POSTs to the publish endpoint', () => {
@@ -68,13 +61,8 @@ describe('YardiusListingService', () => {
 
   it('getOurListings GETs with the spaceID param and unwraps listings', () => {
     api.get = vi.fn(() => of({ listings: [{ id: 'l1' }] }));
-    const injector = Injector.create({
-      providers: [{ provide: SneatApiService, useValue: api }],
-    });
-    service = runInInjectionContext(
-      injector,
-      () => new YardiusListingService(),
-    );
+    service = Object.create(YardiusListingService.prototype) as YardiusListingService;
+    Object.defineProperty(service, 'sneatApiService', { value: api });
     let result: readonly { id: string }[] | undefined;
     service.getOurListings('s1').subscribe((r) => (result = r as never));
     expect(api.get).toHaveBeenCalledWith(

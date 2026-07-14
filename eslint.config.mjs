@@ -22,53 +22,12 @@ export default [
           allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
           depConstraints: [
             {
-              sourceTag: 'scope:yardius',
-              onlyDependOnLibsWithTags: ['scope:yardius'],
+              sourceTag: 'layer:runtime',
+              onlyDependOnLibsWithTags: ['layer:contract', 'layer:ui', 'scope:foundation'],
             },
             {
-              sourceTag: 'type:contract',
-              onlyDependOnLibsWithTags: ['type:contract', 'scope:foundation'],
-            },
-            {
-              // per-extension scope (scope:yardius) is deliberately NOT allowed:
-              // -internal carries it, so allowing it would defeat the load-bearing
-              // `type:shared MUST NOT depend on type:internal` rule. Shared reaches
-              // its own contract via type:contract.
-              sourceTag: 'type:shared',
-              onlyDependOnLibsWithTags: [
-                'type:contract',
-                'type:shared',
-                'scope:foundation',
-              ],
-            },
-            {
-              sourceTag: 'type:internal',
-              onlyDependOnLibsWithTags: [
-                'type:contract',
-                'type:shared',
-                'type:internal',
-                'scope:foundation',
-                'scope:yardius',
-              ],
-            },
-            {
-              // The app is the composition root: it may consume every tier,
-              // including type:internal (to wire provider factories at bootstrap).
-              sourceTag: 'type:app',
-              onlyDependOnLibsWithTags: [
-                'type:lib',
-                'type:contract',
-                'type:shared',
-                'type:internal',
-              ],
-            },
-            {
-              sourceTag: 'type:e2e',
-              onlyDependOnLibsWithTags: ['type:app', 'type:lib'],
-            },
-            {
-              sourceTag: 'type:lib',
-              onlyDependOnLibsWithTags: ['type:lib', 'type:contract'],
+              sourceTag: 'layer:app',
+              onlyDependOnLibsWithTags: ['layer:contract', 'layer:ui', 'layer:runtime'],
             },
           ],
         },

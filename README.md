@@ -7,8 +7,6 @@ Angular/Ionic frontend libraries, and — once built — a standalone app) and
 [`ext-yardius`](https://github.com/sneat-co/ext-yardius) (the frozen
 cross-repo contract surface other repos import).
 
-Scaffolded from [`sneat-ext-template`](https://github.com/sneat-co/sneat-ext-template).
-
 ## Stack
 
 - **Nx** workspace (`@nx/angular` 22)
@@ -19,28 +17,18 @@ Scaffolded from [`sneat-ext-template`](https://github.com/sneat-co/sneat-ext-tem
 
 ```
 libs/extensions/yardius/
-  contract/            # @sneat/extension-yardius-contract  — tokens & DTOs
-  internal/            # @sneat/extension-yardius-internal   — service impls + provideYardiusInternal()
-  shared/              # @sneat/extension-yardius-shared     — pages/components
+  runtime/             # @sneat/extension-yardius — services, providers, routes and pages
 ```
 
-All three libs are intentionally empty for now — this is the bootstrap task.
-DTOs, tokens, service implementations, and UI land in follow-up tasks.
+The public contract is owned by `ext-yardius` as
+`@sneat/extension-yardius-contract`; this private repository contains the
+runtime implementation only.
 
 ## Wiring extension services (DI)
 
-Consumers depend only on **`contract`** tokens; the **`internal`** lib binds those
-tokens to implementations via a single root register function —
-`provideYardiusInternal()` — that the host app calls once at bootstrap. Full
-rationale in the
-[frontend-apps standard](https://github.com/sneat-co/sneat-libs/blob/main/docs/extension-standards/frontend-apps.md).
-
-**The `internal` lib is deliberately excluded from this workspace's
-`tsconfig.base.json` `paths`.** Nothing may import `@sneat/extension-yardius-internal`
-by path alias except the eventual app's composition root (bootstrap file), which
-must reach it a different way (a relative import, or a real workspace package
-link) once that app exists — this keeps the internal implementation tier from
-leaking into `shared` or other libs by accident.
+Consumers depend on contract tokens; the app composition root calls
+`provideYardius()` once to bind the private runtime implementation. Extension
+libraries use the contract, while only app bootstrap/routing imports runtime.
 
 ## Go backend
 

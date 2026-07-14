@@ -23,7 +23,7 @@ export const removeFriendshipEndpoint = 'yardius/remove_friendship';
 
 /**
  * Concrete {@link IYardiusFriendshipService} bound to
- * `YARDIUS_FRIENDSHIP_SERVICE` by `provideYardiusInternal()`. Consumers must
+ * `YARDIUS_FRIENDSHIP_SERVICE` by `provideYardius()`. Consumers must
  * inject the contract token, never this class.
  */
 @Injectable()

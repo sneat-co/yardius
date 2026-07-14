@@ -15,14 +15,8 @@
     "skipDefaultLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@sneat/extension-yardius-contract": [
-        "./libs/extensions/yardius/contract/src/index.ts"
-      ],
-      "@sneat/extension-yardius-shared": [
-        "./libs/extensions/yardius/shared/src/index.ts"
-      ],
-      "@sneat/extension-yardius-internal": [
-        "./libs/extensions/yardius/internal/src/index.ts"
+      "@sneat/extension-yardius": [
+        "./libs/extensions/yardius/runtime/src/index.ts"
       ]
     }
   },

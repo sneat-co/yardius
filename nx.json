@@ -93,11 +93,9 @@
   },
   "release": {
     "projects": [
-      "ext-yardius-contract",
-      "ext-yardius-internal",
-      "ext-yardius-shared"
+      "ext-yardius-runtime"
     ],
-    "projectsRelationship": "independent",
+    "projectsRelationship": "fixed",
     "docker": {
       "skipVersionActions": true
     },

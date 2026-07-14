@@ -1,4 +1,4 @@
-// @sneat/extension-yardius-shared — pages/components for the yardius extension.
+// @sneat/extension-yardius — private runtime implementation for Yardius.
 
 export * from './lib/friendship-routes';
 export * from './lib/friendship-ui';
@@ -16,3 +16,4 @@ export * from './lib/viewer-listing-routes';
 export * from './lib/viewer-listing-ui';
 export * from './lib/available-listings-page.component';
 export * from './lib/my-requests-page.component';
+export * from './lib/provide-yardius';

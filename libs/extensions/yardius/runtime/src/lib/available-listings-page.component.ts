@@ -205,7 +205,7 @@ export class YardiusAvailableListingsPageComponent implements OnInit {
       mine: this.listingService.getMyRequests(),
     }).subscribe({
       next: ({ available, mine }) => {
-        this.$groups.set(groupAvailableListingsBySpace(available.listings));
+		this.$groups.set(groupAvailableListingsBySpace(available.listings ?? []));
         this.$myPending.set(indexPendingMyRequests(mine.requests));
         this.$loading.set(false);
       },

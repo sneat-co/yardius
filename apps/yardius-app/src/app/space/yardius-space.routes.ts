@@ -3,7 +3,7 @@ import {
   yardiusFriendshipSpaceRoutes,
   yardiusListingSpaceRoutes,
   yardiusViewerListingSpaceRoutes,
-} from '@sneat/extension-yardius-shared';
+} from '@sneat/extension-yardius';
 import { SpaceComponentBaseParams } from '@sneat/space-components';
 
 // Thin, yardius-only space shell. It provides SpaceComponentBaseParams (which

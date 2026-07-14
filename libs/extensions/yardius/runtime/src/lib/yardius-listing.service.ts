@@ -37,7 +37,7 @@ export const getMyRequestsEndpoint = 'yardius/get_my_requests';
 
 /**
  * Concrete {@link IYardiusListingService} bound to
- * `YARDIUS_LISTING_SERVICE` by `provideYardiusInternal()`. Consumers must
+ * `YARDIUS_LISTING_SERVICE` by `provideYardius()`. Consumers must
  * inject the contract token, never this class.
  *
  * Mirrors `YardiusFriendshipService`: every method is a thin POST/GET over the

@@ -1,7 +1,7 @@
 import { Route } from '@angular/router';
 import { AuthGuard } from '@angular/fire/auth-guard';
 import { redirectToLoginIfNotSignedIn } from '@sneat/auth-core';
-import { yardiusBefriendRoute } from '@sneat/extension-yardius-shared';
+import { yardiusBefriendRoute } from '@sneat/extension-yardius';
 
 export const appRoutes: Route[] = [
   {
