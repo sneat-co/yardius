@@ -3,18 +3,18 @@ module github.com/sneat-co/yardius/backend
 go 1.26
 
 require (
-	github.com/dal-go/dalgo v0.62.8
+	github.com/dal-go/dalgo v0.62.12
 	github.com/sneat-co/assetus/backend v0.3.0
 	github.com/sneat-co/ext-contactus/backend v0.1.1
 	github.com/sneat-co/sneat-core-modules v0.42.4-0.20260702085407-506dc26c03f7
-	github.com/sneat-co/sneat-go-core v0.58.2
+	github.com/sneat-co/sneat-go-core v0.59.1
 	github.com/strongo/random v0.0.1
-	github.com/strongo/strongoapp v0.31.40
+	github.com/strongo/strongoapp v0.31.44
 	github.com/strongo/validation v0.0.9
 )
 
 require (
-	github.com/RoaringBitmap/roaring/v2 v2.18.2 // indirect
+	github.com/RoaringBitmap/roaring/v2 v2.19.0 // indirect
 	github.com/alexsergivan/transliterator v1.0.1 // indirect
 	github.com/bits-and-blooms/bitset v1.24.4 // indirect
 	github.com/bots-go-framework/bots-fw-store v0.10.5 // indirect

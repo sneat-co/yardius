@@ -84,7 +84,7 @@ func seedFriendship(t *testing.T, db dal.DB, spaceA, spaceB coretypes.SpaceID) {
 // inherently multi-space tests (see friendship_pathdb_test.go).
 func newDiscoveryTestDB(t *testing.T) dal.DB {
 	t.Helper()
-	db := pathAwareDB{DB: dalgo2memory.NewDB()}
+	db := dalgo2memory.NewDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 
 	seedSpace(t, db, dvHome, dvViewer)
@@ -203,7 +203,7 @@ func TestGetAvailableListings_FriendSpaceLabelled(t *testing.T) {
 // TestGetAvailableListings_NoUserRecord returns empty (not an error) when the
 // caller has no user record yet.
 func TestGetAvailableListings_NoUserRecord(t *testing.T) {
-	db := pathAwareDB{DB: dalgo2memory.NewDB()}
+	db := dalgo2memory.NewDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	response, err := GetAvailableListings(userCtx("ghost"), GetAvailableListingsRequest{})
 	if err != nil {

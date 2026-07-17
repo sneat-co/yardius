@@ -90,7 +90,7 @@ func CreateFriendshipInvite(ctx facade.ContextWithUser, request CreateFriendship
 			// onto the invite record — same privacy rule as the platform's
 			// createInviteToContactTx.
 			spaceTitle := params.Space.Data.Title
-			if t := params.Space.Data.Type; t == coretypes.SpaceTypeFamily || t == coretypes.SpaceTypePrivate {
+			if t := params.Space.Data.Type; t == coretypes.SpaceTypeFamily || t == coretypes.SpaceTypePersonal {
 				spaceTitle = ""
 			}
 

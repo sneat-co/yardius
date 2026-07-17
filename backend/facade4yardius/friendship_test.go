@@ -87,7 +87,7 @@ func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[c
 // (see friendship_pathdb_test.go) because these are two-space tests.
 func newFriendshipTestDB(t *testing.T) dal.DB {
 	t.Helper()
-	db := pathAwareDB{DB: dalgo2memory.NewDB()}
+	db := dalgo2memory.NewDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	seedSpace(t, db, fsSpaceX, fsAdultA)
 	seedSpace(t, db, fsSpaceY, fsAdultB, fsChildB)
