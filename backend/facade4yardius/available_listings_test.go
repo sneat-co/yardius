@@ -7,8 +7,6 @@ import (
 
 	"github.com/dal-go/dalgo/adapters/dalgo2memory"
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
-	"github.com/sneat-co/sneat-core-modules/linkage/facade4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -68,12 +66,17 @@ func seedDiscoveryListings(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, s
 	}
 }
 
-// seedFriendship establishes a symmetric friend edge between two spaces via the
-// platform primitive (the same call the yardius friendship accept flow uses).
+// seedFriendship establishes a symmetric friend edge between two spaces using
+// the yardius-local addSpaceFriendshipEdgeTx helper (the same primitive the
+// friendship accept flow uses).
 func seedFriendship(t *testing.T, db dal.DB, spaceA, spaceB coretypes.SpaceID) {
 	t.Helper()
+	now := time.Now()
 	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return facade4linkage.CreateSpaceFriendshipTx(ctx, tx, time.Now(), "seed", spaceA, spaceB, dbo4linkage.RelationshipRoleFriend)
+		if err := addSpaceFriendshipEdgeTx(ctx, tx, now, "seed", spaceA, spaceB, RelationshipRoleFriend); err != nil {
+			return err
+		}
+		return addSpaceFriendshipEdgeTx(ctx, tx, now, "seed", spaceB, spaceA, RelationshipRoleFriend)
 	}); err != nil {
 		t.Fatalf("seedFriendship(%s,%s): %v", spaceA, spaceB, err)
 	}

@@ -205,8 +205,8 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		if err = db.Get(context.Background(), invite.Record); err != nil {
 			t.Fatalf("failed to read created invite: %v", err)
 		}
-		if invite.Data.Type != dbo4invitus.InviteTypeSpaceFriendship {
-			t.Errorf("invite type = %q, want %q", invite.Data.Type, dbo4invitus.InviteTypeSpaceFriendship)
+		if invite.Data.Type != InviteTypeSpaceFriendship {
+			t.Errorf("invite type = %q, want %q", invite.Data.Type, InviteTypeSpaceFriendship)
 		}
 		if invite.Data.SpaceID != fsSpaceX {
 			t.Errorf("invite spaceID = %q, want %q", invite.Data.SpaceID, fsSpaceX)
@@ -217,7 +217,7 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		if invite.Data.FromUserID != fsAdultA {
 			t.Errorf("invite fromUserID = %q, want %q", invite.Data.FromUserID, fsAdultA)
 		}
-		if want := []string{dbo4linkage.RelationshipRoleFriend}; !slices.Equal(invite.Data.Roles, want) {
+		if want := []string{RelationshipRoleFriend}; !slices.Equal(invite.Data.Roles, want) {
 			t.Errorf("invite roles = %v, want %v", invite.Data.Roles, want)
 		}
 		if invite.Data.Pin != response.Pin {
@@ -233,7 +233,7 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		db := newFriendshipTestDB(t)
 		response, err := CreateFriendshipInvite(userCtx(fsAdultA), CreateFriendshipInviteRequest{
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
-			Role:         dbo4linkage.RelationshipRoleNeighbour,
+			Role:         RelationshipRoleNeighbour,
 		})
 		if err != nil {
 			t.Fatalf("CreateFriendshipInvite() error: %v", err)
@@ -242,7 +242,7 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		if err = db.Get(context.Background(), invite.Record); err != nil {
 			t.Fatalf("failed to read created invite: %v", err)
 		}
-		if want := []string{dbo4linkage.RelationshipRoleNeighbour}; !slices.Equal(invite.Data.Roles, want) {
+		if want := []string{RelationshipRoleNeighbour}; !slices.Equal(invite.Data.Roles, want) {
 			t.Errorf("invite roles = %v, want %v", invite.Data.Roles, want)
 		}
 	})
@@ -325,8 +325,8 @@ func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
 		t.Errorf("response spaces = (%q, %q), want (%q, %q)",
 			response.InvitingSpaceID, response.ToSpaceID, fsSpaceX, fsSpaceY)
 	}
-	if response.Role != dbo4linkage.RelationshipRoleFriend {
-		t.Errorf("response role = %q, want %q", response.Role, dbo4linkage.RelationshipRoleFriend)
+	if response.Role != RelationshipRoleFriend {
+		t.Errorf("response role = %q, want %q", response.Role, RelationshipRoleFriend)
 	}
 
 	// Then a `friend` edge exists between Space X and Space Y (visible from
@@ -340,9 +340,9 @@ func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
 		if item == nil {
 			t.Fatalf("expected a friendship edge from %q to %q", edge.from, edge.to)
 		}
-		if _, ok := item.RolesOfItem[dbo4linkage.RelationshipRoleFriend]; !ok {
+		if _, ok := item.RolesOfItem[RelationshipRoleFriend]; !ok {
 			t.Errorf("edge %q→%q rolesOfItem = %v, want to contain %q",
-				edge.from, edge.to, item.RolesOfItem, dbo4linkage.RelationshipRoleFriend)
+				edge.from, edge.to, item.RolesOfItem, RelationshipRoleFriend)
 		}
 	}
 
@@ -476,7 +476,7 @@ func TestListFriendSpaces(t *testing.T) {
 			if friend.ID != side.friendSpaceID {
 				t.Errorf("friend of %s = %q, want %q", side.spaceID, friend.ID, side.friendSpaceID)
 			}
-			if want := []dbo4linkage.RelationshipRoleID{dbo4linkage.RelationshipRoleFriend}; !slices.Equal(friend.Roles, want) {
+			if want := []dbo4linkage.RelationshipRoleID{RelationshipRoleFriend}; !slices.Equal(friend.Roles, want) {
 				t.Errorf("friend roles = %v, want %v", friend.Roles, want)
 			}
 		}

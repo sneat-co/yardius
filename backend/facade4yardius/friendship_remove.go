@@ -5,7 +5,6 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
-	"github.com/sneat-co/sneat-core-modules/linkage/facade4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -97,7 +96,7 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 				// uniformly by every adapter).
 				updates := dbo4linkage.RemoveRelatedAndID(
 					side.spaceID, &data.WithRelated, &data.WithRelatedIDs,
-					facade4linkage.NewSpaceItemRef(side.friendSpaceID))
+					newSpaceItemRef(side.friendSpaceID))
 				if len(updates) == 0 {
 					continue
 				}

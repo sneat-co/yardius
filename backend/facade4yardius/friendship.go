@@ -2,9 +2,7 @@
 //
 // A "friendship" is a symmetric space↔space relationship edge ("friend" or
 // "neighbour") stored on each space's linkage extension record at
-// /spaces/{spaceID}/ext/linkage — the platform primitive lives in
-// sneat-core-modules (facade4linkage.CreateSpaceFriendshipTx and
-// facade4invitus.ClaimSpaceFriendshipInvite). Friendship is NON-JOINING:
+// /spaces/{spaceID}/ext/linkage. Friendship is NON-JOINING:
 // establishing or removing an edge never touches membership records.
 //
 // Adult-member gate: the platform models member roles as strings on both the
@@ -12,8 +10,7 @@
 // (dbo4userus.UserSpaceBrief.Roles, mirrored from contactus by
 // spaceus/facade4spaceus on space creation/join — family space creators get
 // const4contactus.SpaceMemberRoleAdult). Yardius gates friendship management
-// on the acting user's space brief containing the "adult" role, the same
-// record the platform's own friendship claim uses for its membership check.
+// on the acting user's space brief containing the "adult" role.
 // SEAM: members whose brief was written without an age-group role (e.g. some
 // legacy joins) will be rejected until their roles are backfilled.
 package facade4yardius
@@ -29,7 +26,6 @@ import (
 	"github.com/sneat-co/ext-contactus/backend/contactusmodels/const4contactus"
 	"github.com/sneat-co/sneat-core-modules/linkage/const4linkage"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
-	"github.com/sneat-co/sneat-core-modules/linkage/facade4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/const4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/userus/dal4userus"
@@ -37,6 +33,23 @@ import (
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/strongo/validation"
 )
+
+// Yardius-local space↔space relationship role constants.
+// These were removed from dbo4linkage in sneat-core-modules v0.46.2
+// (RelationshipRoleID is now a plain string alias, no friend/neighbour
+// pre-defined values in core). Defined here so every friendship file shares
+// the same literals without re-introducing a core dependency on them.
+const (
+	RelationshipRoleFriend    dbo4linkage.RelationshipRoleID = "friend"
+	RelationshipRoleNeighbour dbo4linkage.RelationshipRoleID = "neighbour"
+)
+
+// InviteTypeSpaceFriendship is the yardius invite type stored on friendship
+// invite records. Core-modules v0.46.2 removed InviteTypeSpaceFriendship; we
+// store friendship invites as "mass" invites (link channel, no specific
+// recipient) and identify them via the inviting SpaceID + Roles fields.
+// This constant is used by production code and the test assertions alike.
+const InviteTypeSpaceFriendship = "mass"
 
 // ErrNotAdultMember is returned when the acting user is a member of the space
 // but does not have the `adult` member role required to manage friendships.
@@ -47,11 +60,10 @@ var ErrNotAdultMember = errors.New("only an adult member of the space can manage
 var ErrFriendshipNotFound = errors.New("friendship not found")
 
 // friendshipRoles are the space↔space relationship roles yardius treats as a
-// "friendship" edge. Must stay in sync with the roles
-// facade4linkage.CreateSpaceFriendshipTx accepts.
+// "friendship" edge.
 var friendshipRoles = []dbo4linkage.RelationshipRoleID{
-	dbo4linkage.RelationshipRoleFriend,
-	dbo4linkage.RelationshipRoleNeighbour,
+	RelationshipRoleFriend,
+	RelationshipRoleNeighbour,
 }
 
 // validateFriendshipRole validates an optional role request field.
@@ -133,10 +145,19 @@ func relatedSpaceItems(data *dbo4linkage.WithRelatedAndIDs) dbo4linkage.RelatedI
 	return relatedCollections[dbo4spaceus.SpacesCollection]
 }
 
+// newSpaceItemRef returns an ItemRef pointing at a space record within the
+// spaceus extension. Space→space refs use the {spaceID}@{spaceID} ItemID
+// convention (sneat-specs Decision 0002).
+// This replaces the removed facade4linkage.NewSpaceItemRef (removed in
+// sneat-core-modules v0.46.2).
+func newSpaceItemRef(spaceID coretypes.SpaceID) dbo4linkage.ItemRef {
+	return dbo4linkage.NewFullItemRef(const4spaceus.ExtensionID, dbo4spaceus.SpacesCollection, spaceID, string(spaceID))
+}
+
 // getFriendshipEdge returns the related item of the friendship edge from
 // spaceID to friendSpaceID, or nil when there is none.
 func getFriendshipEdge(data *dbo4linkage.WithRelatedAndIDs, friendSpaceID coretypes.SpaceID) *dbo4linkage.RelatedItem {
-	item := relatedSpaceItems(data)[facade4linkage.NewSpaceItemRef(friendSpaceID).ItemID]
+	item := relatedSpaceItems(data)[newSpaceItemRef(friendSpaceID).ItemID]
 	if len(friendshipRolesOfRelatedItem(item)) == 0 {
 		return nil
 	}

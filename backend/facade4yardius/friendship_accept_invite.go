@@ -1,16 +1,23 @@
 package facade4yardius
 
 import (
+	"context"
 	"fmt"
+	"time"
 
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/dalgo/update"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
+	"github.com/sneat-co/sneat-core-modules/linkage/const4linkage"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
+	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/strongo/validation"
 )
 
-// AcceptFriendshipInviteRequest asks to accept a `spaceFriendship` invite on
+// AcceptFriendshipInviteRequest asks to accept a friendship invite on
 // behalf of one of the claimer's own family spaces.
 type AcceptFriendshipInviteRequest struct {
 	InviteID string `json:"inviteID"`
@@ -44,46 +51,134 @@ type AcceptFriendshipInviteResponse struct {
 	Role dbo4linkage.RelationshipRoleID `json:"role"`
 }
 
-// AcceptFriendshipInvite accepts a `spaceFriendship` invite
-// (yardius/yardius-mvp#ac:befriend-two-spaces). This is a NON-JOINING accept,
-// delegated to the platform's facade4invitus.ClaimSpaceFriendshipInvite: on
-// success a symmetric friendship edge exists between the inviting space and
-// request.ToSpaceID (visible from both sides), the claimer is NOT added to
-// the inviting space and nobody from the inviting space joins the claimer's
-// space — no membership record is touched at all.
+// AcceptFriendshipInvite accepts a friendship invite
+// (yardius/yardius-mvp#ac:befriend-two-spaces). This is a NON-JOINING accept:
+// on success a symmetric friendship edge exists between the inviting space and
+// request.ToSpaceID (visible from both sides). The claimer is NOT added to the
+// inviting space and nobody from the inviting space joins the claimer's space —
+// no membership record is touched at all.
 //
 // Gates: yardius requires the claimer to be an ADULT member of the space they
-// accept for (requireAdultSpaceMember); the platform claim re-checks plain
-// membership inside its own transaction.
+// accept for (requireAdultSpaceMember).
 func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendshipInviteRequest) (response AcceptFriendshipInviteResponse, err error) {
 	if err = request.Validate(); err != nil {
 		return
 	}
-	// The adult gate reads the claimer's user record outside the claim
-	// transaction: member roles change rarely and the claim itself re-checks
-	// membership transactionally.
+	// The adult gate reads the claimer's user record; the actual membership check
+	// inside the transaction re-reads it transactionally to verify membership.
 	if err = requireAdultSpaceMember(ctx, nil, ctx.User().GetUserID(), request.ToSpaceID); err != nil {
 		return
 	}
-	claimRequest := facade4invitus.ClaimSpaceFriendshipInviteRequest{
-		ClaimInviteRequest: facade4invitus.ClaimInviteRequest{
-			InviteRequest: facade4invitus.InviteRequest{
-				InviteID: request.InviteID,
-				Pin:      request.Pin,
-			},
-			Operation: facade4invitus.InviteClaimOperationAccept,
-		},
-		ToSpaceID: request.ToSpaceID,
+	uid := ctx.User().GetUserID()
+
+	var db dal.DB
+	if db, err = facade.GetSneatDB(ctx); err != nil {
+		return
 	}
-	claimed, err := facade4invitus.ClaimSpaceFriendshipInvite(ctx, claimRequest)
+	now := time.Now()
+
+	err = db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) (err error) {
+		// 1. Load and validate the invite.
+		invite := facade4invitus.NewInviteEntry(request.InviteID)
+		if err = tx.Get(ctx, invite.Record); err != nil {
+			return fmt.Errorf("failed to get invite record: %w", err)
+		}
+		if invite.Data.Type != InviteTypeSpaceFriendship {
+			return fmt.Errorf("%w: invite type expected to be '%s', got: '%s'",
+				facade.ErrBadRequest, InviteTypeSpaceFriendship, invite.Data.Type)
+		}
+		if invite.Data.Pin != request.Pin {
+			return facade4invitus.ErrInvitePinDoesNotMatch
+		}
+		if !invite.Data.Expires.IsZero() && invite.Data.Expires.Before(now) {
+			return facade4invitus.ErrInviteExpired
+		}
+		switch invite.Data.Status {
+		case dbo4invitus.InviteStatusAccepted:
+			return facade4invitus.ErrInviteAlreadyAccepted
+		case dbo4invitus.InviteStatusRevoked:
+			return facade4invitus.ErrInviteIsRevoked
+		case dbo4invitus.InviteStatusExpired:
+			return facade4invitus.ErrInviteExpired
+		}
+
+		invitingSpaceID := invite.Data.SpaceID
+		if request.ToSpaceID == invitingSpaceID {
+			return fmt.Errorf("%w: toSpaceID is the same as the inviting space: %s",
+				facade.ErrBadRequest, request.ToSpaceID)
+		}
+
+		// Determine the friendship role from the invite's Roles field.
+		role := dbo4linkage.RelationshipRoleID(RelationshipRoleFriend)
+		if len(invite.Data.Roles) > 0 {
+			role = dbo4linkage.RelationshipRoleID(invite.Data.Roles[0])
+		}
+
+		// 2. Write the symmetric friendship edge on both sides.
+		if err = addSpaceFriendshipEdgeTx(ctx, tx, now, uid, invitingSpaceID, request.ToSpaceID, role); err != nil {
+			return fmt.Errorf("failed to add friendship edge to space %s: %w", invitingSpaceID, err)
+		}
+		if err = addSpaceFriendshipEdgeTx(ctx, tx, now, uid, request.ToSpaceID, invitingSpaceID, role); err != nil {
+			return fmt.Errorf("failed to add friendship edge to space %s: %w", request.ToSpaceID, err)
+		}
+
+		// 3. Mark the invite as accepted (single-use).
+		inviteUpdates := []update.Update{
+			update.ByFieldName("status", dbo4invitus.InviteStatusAccepted),
+			update.ByFieldName("claimed", now),
+			update.ByFieldName("toUserID", uid),
+		}
+		if err = tx.Update(ctx, invite.Key, inviteUpdates); err != nil {
+			return fmt.Errorf("failed to update invite record: %w", err)
+		}
+
+		response.InvitingSpaceID = invitingSpaceID
+		response.ToSpaceID = request.ToSpaceID
+		response.Role = role
+		return nil
+	})
 	if err != nil {
-		return response, fmt.Errorf("failed to claim space friendship invite: %w", err)
+		return AcceptFriendshipInviteResponse{}, err
 	}
-	response.InvitingSpaceID = claimed.Invite.Data.SpaceID
-	response.ToSpaceID = request.ToSpaceID
-	response.Role = dbo4linkage.RelationshipRoleFriend
-	if roles := claimed.Invite.Data.Roles; len(roles) > 0 {
-		response.Role = roles[0]
+	return
+}
+
+// addSpaceFriendshipEdgeTx records a friendship relationship from spaceID to
+// relatedSpaceID on the linkage extension record of spaceID, creating the
+// record if it does not exist yet. No membership records are touched.
+func addSpaceFriendshipEdgeTx(
+	ctx context.Context,
+	tx dal.ReadwriteTransaction,
+	now time.Time,
+	userID string,
+	spaceID, relatedSpaceID coretypes.SpaceID,
+	role dbo4linkage.RelationshipRoleID,
+) error {
+	key := dbo4spaceus.NewSpaceModuleKey(spaceID, const4linkage.ExtensionID)
+	data := new(dbo4linkage.WithRelatedAndIDs)
+	linkageRecord := dal.NewRecordWithData(key, data)
+	if err := tx.Get(ctx, linkageRecord); err != nil && !dal.IsNotFound(err) {
+		return fmt.Errorf("failed to get linkage record of space %s: %w", spaceID, err)
 	}
-	return response, nil
+
+	command := dbo4linkage.RelationshipItemRolesCommand{
+		ItemRef: newSpaceItemRef(relatedSpaceID),
+		Add: &dbo4linkage.RolesCommand{
+			RolesOfItem: []dbo4linkage.RelationshipRoleID{role},
+		},
+	}
+	updates, err := data.AddRelationshipAndID(now, userID, spaceID, command)
+	if err != nil {
+		return fmt.Errorf("failed to compute friendship edge updates: %w", err)
+	}
+	if err = data.Validate(); err != nil {
+		return fmt.Errorf("linkage record prepared for writing is not valid: %w", err)
+	}
+	if linkageRecord.Exists() {
+		if len(updates) > 0 {
+			return tx.Update(ctx, key, updates)
+		}
+		return nil
+	}
+	return tx.Insert(ctx, linkageRecord)
 }

@@ -39,8 +39,8 @@ type ListFriendSpacesResponse struct {
 // ListFriendSpaces reads the friendship edges of a space from its linkage
 // extension record (yardius/yardius-mvp#ac:befriend-two-spaces). Related
 // space items follow the `m=spaceus&c=spaces&i={spaceID}@{spaceID}` ref
-// convention written by facade4linkage.CreateSpaceFriendshipTx; only items
-// carrying a friendship role ("friend"/"neighbour") are returned.
+// convention (sneat-specs Decision 0002); only items carrying a friendship
+// role ("friend"/"neighbour") are returned.
 //
 // Gates: any member of the space may list its friends (read-only — no adult
 // role required). Non-members are rejected with facade.ErrUnauthorized.

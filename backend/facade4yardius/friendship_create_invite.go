@@ -65,7 +65,7 @@ func CreateFriendshipInvite(ctx facade.ContextWithUser, request CreateFriendship
 	}
 	role := request.Role
 	if role == "" {
-		role = dbo4linkage.RelationshipRoleFriend
+		role = RelationshipRoleFriend
 	}
 	remoteClient := request.RemoteClient
 	if remoteClient.HostOrApp == "" {
@@ -94,9 +94,12 @@ func CreateFriendshipInvite(ctx facade.ContextWithUser, request CreateFriendship
 				spaceTitle = ""
 			}
 
+			// Friendship invites are stored as "mass" type (link channel, no
+			// specific recipient). InviteTypeSpaceFriendship (= "mass") is the
+			// yardius-local alias; the intent is carried by SpaceID + Roles.
 			inviteDbo := &dbo4invitus.InviteDbo{
 				InviteBase: dbo4invitus.InviteBase{
-					Type:    dbo4invitus.InviteTypeSpaceFriendship,
+					Type:    InviteTypeSpaceFriendship, // = "mass"
 					Channel: "link",
 					From: dbo4invitus.InviteFrom{
 						InviteContact: dbo4invitus.InviteContact{UserID: uid},
@@ -106,8 +109,7 @@ func CreateFriendshipInvite(ctx facade.ContextWithUser, request CreateFriendship
 				Pin:        newFriendshipInvitePin(),
 				SpaceID:    request.SpaceID,
 				FromUserID: uid,
-				// For a spaceFriendship invite the Roles field holds the
-				// space↔space relationship role to establish on accept.
+				// Roles holds the space↔space relationship role to establish on accept.
 				Roles:     []string{role},
 				CreatedAt: params.Started,
 				Created:   dbmodels.CreatedInfo{Client: remoteClient},
