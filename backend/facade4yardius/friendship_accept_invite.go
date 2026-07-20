@@ -114,15 +114,26 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 			role = dbo4linkage.RelationshipRoleID(invite.Data.Roles[0])
 		}
 
-		// 2. Write the symmetric friendship edge on both sides.
-		if err = addSpaceFriendshipEdgeTx(ctx, tx, now, uid, invitingSpaceID, request.ToSpaceID, role); err != nil {
+		// 2. Load both linkage records before changing either one. Firestore
+		// transactions require all reads to occur before all writes.
+		invitingLinkage, err := loadSpaceFriendshipLinkage(ctx, tx, invitingSpaceID)
+		if err != nil {
+			return err
+		}
+		acceptingLinkage, err := loadSpaceFriendshipLinkage(ctx, tx, request.ToSpaceID)
+		if err != nil {
+			return err
+		}
+
+		// 3. Write the symmetric friendship edge on both sides.
+		if err = addSpaceFriendshipLinkageTx(ctx, tx, now, uid, invitingLinkage, request.ToSpaceID, role); err != nil {
 			return fmt.Errorf("failed to add friendship edge to space %s: %w", invitingSpaceID, err)
 		}
-		if err = addSpaceFriendshipEdgeTx(ctx, tx, now, uid, request.ToSpaceID, invitingSpaceID, role); err != nil {
+		if err = addSpaceFriendshipLinkageTx(ctx, tx, now, uid, acceptingLinkage, invitingSpaceID, role); err != nil {
 			return fmt.Errorf("failed to add friendship edge to space %s: %w", request.ToSpaceID, err)
 		}
 
-		// 3. Mark the invite as accepted (single-use).
+		// 4. Mark the invite as accepted (single-use).
 		inviteUpdates := []update.Update{
 			update.ByFieldName("status", dbo4invitus.InviteStatusAccepted),
 			update.ByFieldName("claimed", now),
@@ -143,6 +154,57 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 	return
 }
 
+type spaceFriendshipLinkage struct {
+	spaceID coretypes.SpaceID
+	key     *dal.Key
+	data    *dbo4linkage.WithRelatedAndIDs
+	record  dal.Record
+}
+
+func loadSpaceFriendshipLinkage(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID) (linkage spaceFriendshipLinkage, err error) {
+	linkage.spaceID = spaceID
+	linkage.key = dbo4spaceus.NewSpaceModuleKey(spaceID, const4linkage.ExtensionID)
+	linkage.data = new(dbo4linkage.WithRelatedAndIDs)
+	linkage.record = dal.NewRecordWithData(linkage.key, linkage.data)
+	if err = tx.Get(ctx, linkage.record); err != nil {
+		if dal.IsNotFound(err) {
+			err = nil
+		} else {
+			err = fmt.Errorf("failed to get linkage record of space %s: %w", spaceID, err)
+		}
+	}
+	return
+}
+
+func addSpaceFriendshipLinkageTx(
+	ctx context.Context,
+	tx dal.ReadwriteTransaction,
+	now time.Time,
+	userID string,
+	linkage spaceFriendshipLinkage,
+	relatedSpaceID coretypes.SpaceID,
+	role dbo4linkage.RelationshipRoleID,
+) error {
+	command := dbo4linkage.RelationshipItemRolesCommand{
+		ItemRef: newSpaceItemRef(relatedSpaceID),
+		Add: &dbo4linkage.RolesCommand{RolesOfItem: []dbo4linkage.RelationshipRoleID{role}},
+	}
+	updates, err := linkage.data.AddRelationshipAndID(now, userID, linkage.spaceID, command)
+	if err != nil {
+		return fmt.Errorf("failed to compute friendship edge updates: %w", err)
+	}
+	if err = linkage.data.Validate(); err != nil {
+		return fmt.Errorf("linkage record prepared for writing is not valid: %w", err)
+	}
+	if linkage.record.Exists() {
+		if len(updates) > 0 {
+			return tx.Update(ctx, linkage.key, updates)
+		}
+		return nil
+	}
+	return tx.Insert(ctx, linkage.record)
+}
+
 // addSpaceFriendshipEdgeTx records a friendship relationship from spaceID to
 // relatedSpaceID on the linkage extension record of spaceID, creating the
 // record if it does not exist yet. No membership records are touched.
@@ -154,31 +216,9 @@ func addSpaceFriendshipEdgeTx(
 	spaceID, relatedSpaceID coretypes.SpaceID,
 	role dbo4linkage.RelationshipRoleID,
 ) error {
-	key := dbo4spaceus.NewSpaceModuleKey(spaceID, const4linkage.ExtensionID)
-	data := new(dbo4linkage.WithRelatedAndIDs)
-	linkageRecord := dal.NewRecordWithData(key, data)
-	if err := tx.Get(ctx, linkageRecord); err != nil && !dal.IsNotFound(err) {
-		return fmt.Errorf("failed to get linkage record of space %s: %w", spaceID, err)
-	}
-
-	command := dbo4linkage.RelationshipItemRolesCommand{
-		ItemRef: newSpaceItemRef(relatedSpaceID),
-		Add: &dbo4linkage.RolesCommand{
-			RolesOfItem: []dbo4linkage.RelationshipRoleID{role},
-		},
-	}
-	updates, err := data.AddRelationshipAndID(now, userID, spaceID, command)
+	linkage, err := loadSpaceFriendshipLinkage(ctx, tx, spaceID)
 	if err != nil {
-		return fmt.Errorf("failed to compute friendship edge updates: %w", err)
+		return err
 	}
-	if err = data.Validate(); err != nil {
-		return fmt.Errorf("linkage record prepared for writing is not valid: %w", err)
-	}
-	if linkageRecord.Exists() {
-		if len(updates) > 0 {
-			return tx.Update(ctx, key, updates)
-		}
-		return nil
-	}
-	return tx.Insert(ctx, linkageRecord)
+	return addSpaceFriendshipLinkageTx(ctx, tx, now, userID, linkage, relatedSpaceID, role)
 }

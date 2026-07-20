@@ -17,7 +17,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dal-go/dalgo/adapters/dalgo2memory"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/ext-contactus/backend/contactusmodels/const4contactus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
@@ -87,7 +87,7 @@ func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[c
 // (see friendship_pathdb_test.go) because these are two-space tests.
 func newFriendshipTestDB(t *testing.T) dal.DB {
 	t.Helper()
-	db := dalgo2memory.NewDB()
+	db := sneatcoretesting.NewMemoryDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	seedSpace(t, db, fsSpaceX, fsAdultA)
 	seedSpace(t, db, fsSpaceY, fsAdultB, fsChildB)
