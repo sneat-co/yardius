@@ -27,16 +27,16 @@ const (
 // setupBorrowListing seeds the owning Space (testSpaceID/testUserID), two
 // requester Spaces, one active asset, and one published `borrow` listing in
 // state `available`. Returns the DB and the listing ID.
-func setupBorrowListing(t *testing.T) (dal.DB, string) {
+func setupBorrowListing(t *testing.T) (context.Context, dal.DB, string) {
 	t.Helper()
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 	seedSpace(t, db, requesterSpaceZ, requesterUserZ)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFriends)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFriends)
 	request := newPublishRequest(assetID)
 	request.Visibility = dbo4yardius.ListingVisibilityFriends
-	published := mustPublish(t, request)
-	return db, published.ID
+	published := mustPublish(t, ctx, request)
+	return ctx, db, published.ID
 }
 
 // newBorrowRequest builds a RequestToBorrowRequest from the given requester
@@ -50,9 +50,9 @@ func newBorrowRequest(requesterSpaceID coretypes.SpaceID, listingID string) Requ
 }
 
 // mustRequestToBorrow requests to borrow as the given user or fails the test.
-func mustRequestToBorrow(t *testing.T, userID string, requesterSpaceID coretypes.SpaceID, listingID string) RequestToBorrowResponse {
+func mustRequestToBorrow(t *testing.T, ctx context.Context, userID string, requesterSpaceID coretypes.SpaceID, listingID string) RequestToBorrowResponse {
 	t.Helper()
-	response, err := RequestToBorrow(userCtx(userID), newBorrowRequest(requesterSpaceID, listingID))
+	response, err := RequestToBorrow(userCtx(ctx, userID), newBorrowRequest(requesterSpaceID, listingID))
 	if err != nil {
 		t.Fatalf("RequestToBorrow() error: %v", err)
 	}
@@ -92,9 +92,9 @@ func countEvents(entries []*dbo4yardius.TransactionLogEntryDbo, event dbo4yardiu
 // The first request creates a pending request record under the listing and
 // moves the listing available → requested, appending the `request` log entry.
 func TestRequestToBorrow_FirstRequestMovesListingToRequested(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 
-	response := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	response := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 	if response.ID == "" {
 		t.Fatal("RequestToBorrow() returned an empty request ID")
 	}
@@ -134,10 +134,10 @@ func TestRequestToBorrow_FirstRequestMovesListingToRequested(t *testing.T) {
 // A second request from another befriended Space is accepted while the
 // listing is `requested` and keeps it in `requested`.
 func TestRequestToBorrow_SecondRequestKeepsRequested(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 	if first.ID == second.ID {
 		t.Errorf("second request reused request ID %q", first.ID)
 	}
@@ -159,12 +159,12 @@ func TestRequestToBorrow_SecondRequestKeepsRequested(t *testing.T) {
 // via another Space they are also a member of (the excluding-owner rule of
 // REQ borrow-request).
 func TestRequestToBorrow_OwningSpaceMemberRejected(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 	// testUserID is a member of BOTH the owning Space and this extra Space.
 	const dualSpaceID coretypes.SpaceID = "spaceDual"
 	seedSpace(t, db, dualSpaceID, testUserID)
 
-	_, err := RequestToBorrow(userCtx(testUserID), newBorrowRequest(dualSpaceID, listingID))
+	_, err := RequestToBorrow(userCtx(ctx, testUserID), newBorrowRequest(dualSpaceID, listingID))
 	if !errors.Is(err, ErrOwningSpaceMemberCannotRequest) {
 		t.Errorf("expected ErrOwningSpaceMemberCannotRequest, got: %v", err)
 	}
@@ -175,9 +175,9 @@ func TestRequestToBorrow_OwningSpaceMemberRejected(t *testing.T) {
 
 // The caller must be a member of the requester's Space they claim to act for.
 func TestRequestToBorrow_NonMemberOfRequesterSpaceRejected(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 
-	_, err := RequestToBorrow(userCtx(nonMemberUserID), newBorrowRequest(requesterSpaceY, listingID))
+	_, err := RequestToBorrow(userCtx(ctx, nonMemberUserID), newBorrowRequest(requesterSpaceY, listingID))
 	if !errors.Is(err, facade.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized, got: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestRequestToBorrow_StateMatrix(t *testing.T) {
 		{dbo4yardius.StateClosed, false},
 	} {
 		t.Run(string(tc.state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			seedSpace(t, db, requesterSpaceY, requesterUserY)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
@@ -213,7 +213,7 @@ func TestRequestToBorrow_StateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := RequestToBorrow(userCtx(requesterUserY), newBorrowRequest(requesterSpaceY, listingID))
+			_, err := RequestToBorrow(userCtx(ctx, requesterUserY), newBorrowRequest(requesterSpaceY, listingID))
 			if tc.requestable {
 				if err != nil {
 					t.Fatalf("expected request to be accepted, got: %v", err)
@@ -235,7 +235,7 @@ func TestRequestToBorrow_StateMatrix(t *testing.T) {
 
 // Request-to-borrow applies only to `borrow` listings.
 func TestRequestToBorrow_GiveawayListingRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 	const listingID = "listing1"
 	seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
@@ -247,7 +247,7 @@ func TestRequestToBorrow_GiveawayListingRejected(t *testing.T) {
 		CreatedBy:  testUserID,
 	})
 
-	_, err := RequestToBorrow(userCtx(requesterUserY), newBorrowRequest(requesterSpaceY, listingID))
+	_, err := RequestToBorrow(userCtx(ctx, requesterUserY), newBorrowRequest(requesterSpaceY, listingID))
 	if !errors.Is(err, ErrListingNotBorrowType) {
 		t.Errorf("expected ErrListingNotBorrowType, got: %v", err)
 	}
@@ -257,17 +257,17 @@ func TestRequestToBorrow_GiveawayListingRejected(t *testing.T) {
 }
 
 func TestRequestToBorrow_ListingNotFound(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 
-	_, err := RequestToBorrow(userCtx(requesterUserY), newBorrowRequest(requesterSpaceY, "no-such-listing"))
+	_, err := RequestToBorrow(userCtx(ctx, requesterUserY), newBorrowRequest(requesterSpaceY, "no-such-listing"))
 	if !errors.Is(err, ErrListingNotFound) {
 		t.Errorf("expected ErrListingNotFound, got: %v", err)
 	}
 }
 
 func TestRequestToBorrow_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]RequestToBorrowRequest{
 		"missing spaceID": {
 			OwnerSpaceID: testSpaceID, ListingID: "listing1"},
@@ -279,7 +279,7 @@ func TestRequestToBorrow_ValidatesRequest(t *testing.T) {
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, OwnerSpaceID: testSpaceID, ListingID: "listing1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := RequestToBorrow(userCtx(requesterUserY), request); err == nil {
+			if _, err := RequestToBorrow(userCtx(ctx, requesterUserY), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

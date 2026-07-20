@@ -22,10 +22,10 @@ func newDeclineRequest(listingID, requestID string) DeclineRequestRequest {
 // Declining the only pending request returns the listing to `available`
 // (requested → available) and logs the decline.
 func TestDeclineRequest_LastPendingReturnsListingToAvailable(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 
-	response, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, requested.ID))
+	response, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, requested.ID))
 	if err != nil {
 		t.Fatalf("DeclineRequest() error: %v", err)
 	}
@@ -52,11 +52,11 @@ func TestDeclineRequest_LastPendingReturnsListingToAvailable(t *testing.T) {
 // While another request is still pending, declining one keeps the listing in
 // `requested` and the other request pending.
 func TestDeclineRequest_KeepsRequestedWhileOthersPending(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 
-	if _, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, first.ID)); err != nil {
+	if _, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, first.ID)); err != nil {
 		t.Fatalf("DeclineRequest() error: %v", err)
 	}
 	if got := readListing(t, db, testSpaceID, listingID).State; got != dbo4yardius.StateRequested {
@@ -74,10 +74,10 @@ func TestDeclineRequest_KeepsRequestedWhileOthersPending(t *testing.T) {
 func TestDeclineRequest_OwnerOnlyMatrix(t *testing.T) {
 	for _, actorUserID := range []string{requesterUserY, requesterUserZ, nonMemberUserID} {
 		t.Run("actor "+actorUserID, func(t *testing.T) {
-			db, listingID := setupBorrowListing(t)
-			requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+			ctx, db, listingID := setupBorrowListing(t)
+			requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 
-			_, err := DeclineRequest(userCtx(actorUserID), newDeclineRequest(listingID, requested.ID))
+			_, err := DeclineRequest(userCtx(ctx, actorUserID), newDeclineRequest(listingID, requested.ID))
 			if !errors.Is(err, facade.ErrUnauthorized) {
 				t.Errorf("expected ErrUnauthorized, got: %v", err)
 			}
@@ -101,7 +101,7 @@ func TestDeclineRequest_ListingStateMatrix(t *testing.T) {
 		dbo4yardius.StateClosed,
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 				AssetID:    "asset1",
@@ -112,7 +112,7 @@ func TestDeclineRequest_ListingStateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, "request1"))
+			_, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, "request1"))
 			if !errors.Is(err, ErrListingNotAwaitingApproval) {
 				t.Fatalf("expected ErrListingNotAwaitingApproval, got: %v", err)
 			}
@@ -125,38 +125,38 @@ func TestDeclineRequest_ListingStateMatrix(t *testing.T) {
 
 // A request that is no longer pending cannot be declined (again).
 func TestDeclineRequest_NotPendingRejected(t *testing.T) {
-	_, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
-	if _, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, first.ID)); err != nil {
+	ctx, _, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
+	if _, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, first.ID)); err != nil {
 		t.Fatalf("first DeclineRequest() error: %v", err)
 	}
 
-	_, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, first.ID))
+	_, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, first.ID))
 	if !errors.Is(err, ErrRequestNotPending) {
 		t.Errorf("expected ErrRequestNotPending, got: %v", err)
 	}
 }
 
 func TestDeclineRequest_RequestNotFound(t *testing.T) {
-	_, listingID := setupBorrowListing(t)
-	mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	ctx, _, listingID := setupBorrowListing(t)
+	mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 
-	_, err := DeclineRequest(userCtx(testUserID), newDeclineRequest(listingID, "no-such-request"))
+	_, err := DeclineRequest(userCtx(ctx, testUserID), newDeclineRequest(listingID, "no-such-request"))
 	if !errors.Is(err, ErrRequestNotFound) {
 		t.Errorf("expected ErrRequestNotFound, got: %v", err)
 	}
 }
 
 func TestDeclineRequest_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]DeclineRequestRequest{
 		"missing spaceID":   {ListingID: "listing1", RequestID: "request1"},
 		"missing listingID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, RequestID: "request1"},
 		"missing requestID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, ListingID: "listing1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := DeclineRequest(userCtx(testUserID), request); err == nil {
+			if _, err := DeclineRequest(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

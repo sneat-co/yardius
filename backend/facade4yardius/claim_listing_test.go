@@ -1,10 +1,12 @@
 package facade4yardius
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -24,17 +26,16 @@ func newGiveawayPublishRequest(assetID string) PublishListingRequest {
 // setupGiveawayListing seeds the owning Space (testSpaceID/testUserID), two
 // claimant Spaces, one active asset, and one published `giveaway` listing in
 // state `available`. Returns the DB and the listing ID.
-func setupGiveawayListing(t *testing.T) (dbID string, listingID string) {
+func setupGiveawayListing(t *testing.T) (context.Context, dal.DB, string) {
 	t.Helper()
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 	seedSpace(t, db, requesterSpaceZ, requesterUserZ)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFriends)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFriends)
 	request := newGiveawayPublishRequest(assetID)
 	request.Visibility = dbo4yardius.ListingVisibilityFriends
-	published := mustPublish(t, request)
-	_ = dbID
-	return "", published.ID
+	published := mustPublish(t, ctx, request)
+	return ctx, db, published.ID
 }
 
 // newClaimRequest builds a ClaimListingRequest from the given claimant Space
@@ -48,9 +49,9 @@ func newClaimRequest(claimantSpaceID coretypes.SpaceID, listingID string) ClaimL
 }
 
 // mustClaimListing claims as the given user or fails the test.
-func mustClaimListing(t *testing.T, userID string, claimantSpaceID coretypes.SpaceID, listingID string) ClaimListingResponse {
+func mustClaimListing(t *testing.T, ctx context.Context, userID string, claimantSpaceID coretypes.SpaceID, listingID string) ClaimListingResponse {
 	t.Helper()
-	response, err := ClaimListing(userCtx(userID), newClaimRequest(claimantSpaceID, listingID))
+	response, err := ClaimListing(userCtx(ctx, userID), newClaimRequest(claimantSpaceID, listingID))
 	if err != nil {
 		t.Fatalf("ClaimListing() error: %v", err)
 	}
@@ -63,11 +64,9 @@ func mustClaimListing(t *testing.T, userID string, claimantSpaceID coretypes.Spa
 // listing stays `available` (no separate "requested" resting state in
 // dbo4yardius.GiveawayStates).
 func TestClaimListing_ClaimKeepsListingAvailable(t *testing.T) {
-	_, listingID := setupGiveawayListing(t)
-	db := facade.GetSneatDB
-	_ = db
+	ctx, db, listingID := setupGiveawayListing(t)
 
-	response := mustClaimListing(t, requesterUserY, requesterSpaceY, listingID)
+	response := mustClaimListing(t, ctx, requesterUserY, requesterSpaceY, listingID)
 	if response.ID == "" {
 		t.Fatal("ClaimListing() returned an empty claim ID")
 	}
@@ -75,7 +74,7 @@ func TestClaimListing_ClaimKeepsListingAvailable(t *testing.T) {
 		t.Errorf("response listing = %+v, want state available", response.Listing)
 	}
 
-	stored := readClaim(t, listingID, response.ID)
+	stored := readClaim(t, ctx, listingID, response.ID)
 	if stored.RequesterSpaceID != string(requesterSpaceY) {
 		t.Errorf("requesterSpaceID = %q, want %q", stored.RequesterSpaceID, requesterSpaceY)
 	}
@@ -89,7 +88,7 @@ func TestClaimListing_ClaimKeepsListingAvailable(t *testing.T) {
 		t.Error("claim createdAt was not stamped server-side (zero value)")
 	}
 
-	log := readClaimLog(t, listingID)
+	log := readClaimLog(t, db, listingID)
 	if len(log) != 2 || log[1].Event != dbo4yardius.EventClaim {
 		t.Fatalf("log events = %v, want [publish claim]", eventsOf(log))
 	}
@@ -102,10 +101,10 @@ func TestClaimListing_ClaimKeepsListingAvailable(t *testing.T) {
 // Multiple claims from different befriended Spaces accumulate while the
 // listing stays `available`.
 func TestClaimListing_MultipleClaimsAccumulateWhileAvailable(t *testing.T) {
-	_, listingID := setupGiveawayListing(t)
+	ctx, db, listingID := setupGiveawayListing(t)
 
-	first := mustClaimListing(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustClaimListing(t, requesterUserZ, requesterSpaceZ, listingID)
+	first := mustClaimListing(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustClaimListing(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 	if first.ID == second.ID {
 		t.Errorf("second claim reused claim ID %q", first.ID)
 	}
@@ -113,11 +112,11 @@ func TestClaimListing_MultipleClaimsAccumulateWhileAvailable(t *testing.T) {
 		t.Errorf("listing state after second claim = %+v, want available", second.Listing)
 	}
 	for _, claimID := range []string{first.ID, second.ID} {
-		if got := readClaim(t, listingID, claimID).Status; got != dbo4yardius.RequestStatusPending {
+		if got := readClaim(t, ctx, listingID, claimID).Status; got != dbo4yardius.RequestStatusPending {
 			t.Errorf("claim %q status = %q, want pending", claimID, got)
 		}
 	}
-	log := readClaimLog(t, listingID)
+	log := readClaimLog(t, db, listingID)
 	if got := countEvents(log, dbo4yardius.EventClaim); got != 2 {
 		t.Errorf("log has %d claim events, want 2", got)
 	}
@@ -127,15 +126,11 @@ func TestClaimListing_MultipleClaimsAccumulateWhileAvailable(t *testing.T) {
 // via another Space they are also a member of (mirrors
 // TestRequestToBorrow_OwningSpaceMemberRejected).
 func TestClaimListing_OwningSpaceMemberRejected(t *testing.T) {
-	_, listingID := setupGiveawayListing(t)
+	ctx, db, listingID := setupGiveawayListing(t)
 	const dualSpaceID coretypes.SpaceID = "spaceDual"
-	db, err := facade.GetSneatDB(userCtx(testUserID))
-	if err != nil {
-		t.Fatalf("failed to get db: %v", err)
-	}
 	seedSpace(t, db, dualSpaceID, testUserID)
 
-	_, err = ClaimListing(userCtx(testUserID), newClaimRequest(dualSpaceID, listingID))
+	_, err := ClaimListing(userCtx(ctx, testUserID), newClaimRequest(dualSpaceID, listingID))
 	if !errors.Is(err, ErrOwningSpaceMemberCannotClaim) {
 		t.Errorf("expected ErrOwningSpaceMemberCannotClaim, got: %v", err)
 	}
@@ -146,13 +141,9 @@ func TestClaimListing_OwningSpaceMemberRejected(t *testing.T) {
 
 // The caller must be a member of the claimant's Space they claim to act for.
 func TestClaimListing_NonMemberOfClaimantSpaceRejected(t *testing.T) {
-	_, listingID := setupGiveawayListing(t)
-	db, err := facade.GetSneatDB(userCtx(nonMemberUserID))
-	if err != nil {
-		t.Fatalf("failed to get db: %v", err)
-	}
+	ctx, db, listingID := setupGiveawayListing(t)
 
-	_, err = ClaimListing(userCtx(nonMemberUserID), newClaimRequest(requesterSpaceY, listingID))
+	_, err := ClaimListing(userCtx(ctx, nonMemberUserID), newClaimRequest(requesterSpaceY, listingID))
 	if !errors.Is(err, facade.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized, got: %v", err)
 	}
@@ -175,7 +166,7 @@ func TestClaimListing_StateMatrix(t *testing.T) {
 		{dbo4yardius.StateClosed, false},
 	} {
 		t.Run(string(tc.state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			seedSpace(t, db, requesterSpaceY, requesterUserY)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
@@ -187,7 +178,7 @@ func TestClaimListing_StateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := ClaimListing(userCtx(requesterUserY), newClaimRequest(requesterSpaceY, listingID))
+			_, err := ClaimListing(userCtx(ctx, requesterUserY), newClaimRequest(requesterSpaceY, listingID))
 			if tc.claimable {
 				if err != nil {
 					t.Fatalf("expected claim to be accepted, got: %v", err)
@@ -209,7 +200,7 @@ func TestClaimListing_StateMatrix(t *testing.T) {
 
 // ClaimListing applies only to `giveaway` listings.
 func TestClaimListing_BorrowListingRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 	const listingID = "listing1"
 	seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
@@ -221,7 +212,7 @@ func TestClaimListing_BorrowListingRejected(t *testing.T) {
 		CreatedBy:  testUserID,
 	})
 
-	_, err := ClaimListing(userCtx(requesterUserY), newClaimRequest(requesterSpaceY, listingID))
+	_, err := ClaimListing(userCtx(ctx, requesterUserY), newClaimRequest(requesterSpaceY, listingID))
 	if !errors.Is(err, ErrListingNotGiveawayType) {
 		t.Errorf("expected ErrListingNotGiveawayType, got: %v", err)
 	}
@@ -231,17 +222,17 @@ func TestClaimListing_BorrowListingRejected(t *testing.T) {
 }
 
 func TestClaimListing_ListingNotFound(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	seedSpace(t, db, requesterSpaceY, requesterUserY)
 
-	_, err := ClaimListing(userCtx(requesterUserY), newClaimRequest(requesterSpaceY, "no-such-listing"))
+	_, err := ClaimListing(userCtx(ctx, requesterUserY), newClaimRequest(requesterSpaceY, "no-such-listing"))
 	if !errors.Is(err, ErrListingNotFound) {
 		t.Errorf("expected ErrListingNotFound, got: %v", err)
 	}
 }
 
 func TestClaimListing_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]ClaimListingRequest{
 		"missing spaceID": {
 			OwnerSpaceID: testSpaceID, ListingID: "listing1"},
@@ -253,7 +244,7 @@ func TestClaimListing_ValidatesRequest(t *testing.T) {
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, OwnerSpaceID: testSpaceID, ListingID: "listing1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ClaimListing(userCtx(requesterUserY), request); err == nil {
+			if _, err := ClaimListing(userCtx(ctx, requesterUserY), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})
@@ -264,14 +255,14 @@ func TestClaimListing_ValidatesRequest(t *testing.T) {
 // (claims are persisted using the exact same
 // dbo4yardius.ListingRequestDbo/NewListingRequestEntry shape as borrow
 // requests).
-func readClaim(t *testing.T, listingID, claimID string) *dbo4yardius.ListingRequestDbo {
+func readClaim(t *testing.T, ctx context.Context, listingID, claimID string) *dbo4yardius.ListingRequestDbo {
 	t.Helper()
-	db, err := facade.GetSneatDB(userCtx(testUserID))
+	db, err := facade.GetSneatDB(ctx)
 	if err != nil {
 		t.Fatalf("failed to get db: %v", err)
 	}
 	entry := dbo4yardius.NewListingRequestEntry(testSpaceID, listingID, claimID)
-	if err := db.Get(userCtx(testUserID), entry.Record); err != nil {
+	if err := db.Get(userCtx(ctx, testUserID), entry.Record); err != nil {
 		t.Fatalf("failed to read claim %q of listing %q: %v", claimID, listingID, err)
 	}
 	return entry.Data
@@ -279,11 +270,7 @@ func readClaim(t *testing.T, listingID, claimID string) *dbo4yardius.ListingRequ
 
 // readClaimLog reads a listing's transaction log via the current
 // facade.GetSneatDB (set by newTestDBWithSpace).
-func readClaimLog(t *testing.T, listingID string) []*dbo4yardius.TransactionLogEntryDbo {
+func readClaimLog(t *testing.T, db dal.DB, listingID string) []*dbo4yardius.TransactionLogEntryDbo {
 	t.Helper()
-	db, err := facade.GetSneatDB(userCtx(testUserID))
-	if err != nil {
-		t.Fatalf("failed to get db: %v", err)
-	}
 	return readLog(t, db, testSpaceID, listingID)
 }

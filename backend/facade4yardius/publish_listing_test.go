@@ -16,12 +16,12 @@ import (
 // Verifies: yardius/yardius-mvp#ac:persistence-layout (listing + log live
 // under /spaces/{ownerSpaceID}/ext/yardius/...) and the publish round trip.
 func TestPublishListing_PersistsListingAndLogUnderSpaceModulePath(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
 	request := newPublishRequest(assetID)
 	request.Visibility = dbo4yardius.ListingVisibilityFriends
 
-	published := mustPublish(t, request)
+	published := mustPublish(t, ctx, request)
 	if published.ID == "" {
 		t.Fatal("PublishListing() returned an empty listing ID")
 	}
@@ -60,7 +60,7 @@ func TestPublishListing_PersistsListingAndLogUnderSpaceModulePath(t *testing.T) 
 		t.Fatalf("raw key path = %q, want %q", got, want)
 	}
 	stored := new(dbo4yardius.ListingDbo)
-	if err := db.Get(userCtx(testUserID), dal.NewRecordWithData(rawKey, stored)); err != nil {
+	if err := db.Get(userCtx(ctx, testUserID), dal.NewRecordWithData(rawKey, stored)); err != nil {
 		t.Fatalf("listing is not stored at %q: %v", rawKey.String(), err)
 	}
 	if stored.AssetID != published.Listing.AssetID ||
@@ -95,10 +95,10 @@ func TestPublishListing_PersistsListingAndLogUnderSpaceModulePath(t *testing.T) 
 // Verifies: yardius/yardius-mvp#ac:persistence-layout (writes are rejected
 // for non-members of the owning Space): a non-member cannot publish.
 func TestPublishListing_NonMemberRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
 
-	response, err := PublishListing(userCtx(nonMemberUserID), newPublishRequest(assetID))
+	response, err := PublishListing(userCtx(ctx, nonMemberUserID), newPublishRequest(assetID))
 	if !errors.Is(err, facade.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized, got: %v", err)
 	}
@@ -127,12 +127,12 @@ func TestPublishListing_VisibilityCeilingMatrix(t *testing.T) {
 	for assetVisibility, listingVisibilities := range allowed {
 		for listingVisibility, want := range listingVisibilities {
 			t.Run(fmt.Sprintf("%s asset with %s listing", assetVisibility, listingVisibility), func(t *testing.T) {
-				db := newTestDBWithSpace(t, testSpaceID, testUserID)
-				assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, assetVisibility)
+				ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+				assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, assetVisibility)
 				request := newPublishRequest(assetID)
 				request.Visibility = listingVisibility
 
-				response, err := PublishListing(userCtx(testUserID), request)
+				response, err := PublishListing(userCtx(ctx, testUserID), request)
 				if want {
 					if err != nil {
 						t.Fatalf("expected publish to be allowed, got: %v", err)
@@ -160,11 +160,11 @@ func TestPublishListing_VisibilityCeilingMatrix(t *testing.T) {
 // listing for the same asset is rejected with an error naming the existing
 // open Listing.
 func TestPublishListing_SecondOpenListingRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
-	first := mustPublish(t, newPublishRequest(assetID))
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	first := mustPublish(t, ctx, newPublishRequest(assetID))
 
-	second, err := PublishListing(userCtx(testUserID), newPublishRequest(assetID))
+	second, err := PublishListing(userCtx(ctx, testUserID), newPublishRequest(assetID))
 	if !errors.Is(err, ErrAssetAlreadyListed) {
 		t.Fatalf("expected ErrAssetAlreadyListed, got: %v", err)
 	}
@@ -182,12 +182,12 @@ func TestPublishListing_SecondOpenListingRejected(t *testing.T) {
 // Publishing the same asset again AFTER the open listing is closed is allowed
 // (REQ owner-cancel: publishing again after close is allowed).
 func TestPublishListing_PublishAfterCancelAllowed(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
 
-	first := mustPublish(t, newPublishRequest(assetID))
-	mustCancel(t, testSpaceID, first.ID)
-	second := mustPublish(t, newPublishRequest(assetID))
+	first := mustPublish(t, ctx, newPublishRequest(assetID))
+	mustCancel(t, ctx, testSpaceID, first.ID)
+	second := mustPublish(t, ctx, newPublishRequest(assetID))
 
 	if second.ID == first.ID {
 		t.Errorf("re-publish reused listing ID %q", first.ID)
@@ -210,10 +210,10 @@ func TestPublishListing_RequiresActiveAssetStatus(t *testing.T) {
 		const4assetus.StatusLost,
 	} {
 		t.Run(string(status), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
-			assetID := seedAsset(t, testSpaceID, status, const4assetus.VisibilityPublic)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			assetID := seedAsset(t, ctx, testSpaceID, status, const4assetus.VisibilityPublic)
 
-			_, err := PublishListing(userCtx(testUserID), newPublishRequest(assetID))
+			_, err := PublishListing(userCtx(ctx, testUserID), newPublishRequest(assetID))
 			if !errors.Is(err, ErrAssetNotActive) {
 				t.Fatalf("expected ErrAssetNotActive, got: %v", err)
 			}
@@ -227,12 +227,12 @@ func TestPublishListing_RequiresActiveAssetStatus(t *testing.T) {
 // The asset must be owned by the publishing Space: an asset of another Space
 // is not found under the owner path and the publish is rejected.
 func TestPublishListing_AssetOfAnotherSpaceRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	const otherSpaceID = "space2"
 	seedSpace(t, db, otherSpaceID, testUserID)
-	assetID := seedAsset(t, otherSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	assetID := seedAsset(t, ctx, otherSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
 
-	_, err := PublishListing(userCtx(testUserID), newPublishRequest(assetID))
+	_, err := PublishListing(userCtx(ctx, testUserID), newPublishRequest(assetID))
 	if !errors.Is(err, ErrAssetNotFound) {
 		t.Fatalf("expected ErrAssetNotFound, got: %v", err)
 	}
@@ -241,20 +241,20 @@ func TestPublishListing_AssetOfAnotherSpaceRejected(t *testing.T) {
 // An omitted listing visibility defaults to `members` (REQ
 // listing-visibility-ceiling / DEFAULT_LISTING_VISIBILITY).
 func TestPublishListing_DefaultsVisibilityToMembers(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFamily)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityFamily)
 	request := newPublishRequest(assetID)
 	request.Visibility = ""
 
-	published := mustPublish(t, request)
+	published := mustPublish(t, ctx, request)
 	if published.Listing.Visibility != dbo4yardius.ListingVisibilityMembers {
 		t.Errorf("visibility = %q, want the members default", published.Listing.Visibility)
 	}
 }
 
 func TestPublishListing_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
 	for name, mutate := range map[string]func(*PublishListingRequest){
 		"missing spaceID":    func(r *PublishListingRequest) { r.SpaceID = "" },
 		"missing assetID":    func(r *PublishListingRequest) { r.AssetID = "" },
@@ -265,7 +265,7 @@ func TestPublishListing_ValidatesRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			request := newPublishRequest(assetID)
 			mutate(&request)
-			if _, err := PublishListing(userCtx(testUserID), request); err == nil {
+			if _, err := PublishListing(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

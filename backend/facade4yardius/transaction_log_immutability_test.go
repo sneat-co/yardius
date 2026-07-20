@@ -98,7 +98,7 @@ func step(t *testing.T, db dal.DB, listingID string, prev []*dbo4yardius.Transac
 // log has exactly one entry per event with the correct event type, a
 // stamped timestamp, and the correct acting member.
 func TestTransactionLog_ImmutableAcrossFullBorrowLifecycle(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 	log := readLog(t, db, testSpaceID, listingID)
 	if len(log) != 1 {
 		t.Fatalf("log after publish has %d entries, want 1", len(log))
@@ -107,21 +107,21 @@ func TestTransactionLog_ImmutableAcrossFullBorrowLifecycle(t *testing.T) {
 
 	var first, second RequestToBorrowResponse
 	log = step(t, db, listingID, log, func() {
-		first = mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+		first = mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 	})
 	log = step(t, db, listingID, log, func() {
-		second = mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+		second = mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 	})
 	log = step(t, db, listingID, log, func() {
-		if _, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, first.ID)); err != nil {
+		if _, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, first.ID)); err != nil {
 			t.Fatalf("ApproveRequest() error: %v", err)
 		}
 	})
 	log = step(t, db, listingID, log, func() {
-		mustConfirmHandover(t, listingID)
+		mustConfirmHandover(t, ctx, listingID)
 	})
 	log = step(t, db, listingID, log, func() {
-		mustConfirmReturn(t, listingID)
+		mustConfirmReturn(t, ctx, listingID)
 	})
 
 	if got := eventsOf(log); len(got) != 7 {
@@ -152,23 +152,23 @@ func TestTransactionLog_ImmutableAcrossFullBorrowLifecycle(t *testing.T) {
 // withdraw and owner-cancel (which itself declines every pending request) —
 // asserting the same append-only guarantee at every step.
 func TestTransactionLog_ImmutableAcrossWithdrawAndCancel(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
+	ctx, db, listingID := setupBorrowListing(t)
 	log := readLog(t, db, testSpaceID, listingID)
 
 	var first, second RequestToBorrowResponse
 	log = step(t, db, listingID, log, func() {
-		first = mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+		first = mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 	})
 	log = step(t, db, listingID, log, func() {
-		second = mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+		second = mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 	})
 	log = step(t, db, listingID, log, func() {
-		if _, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
+		if _, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
 			t.Fatalf("WithdrawRequest() error: %v", err)
 		}
 	})
 	log = step(t, db, listingID, log, func() {
-		mustCancel(t, testSpaceID, listingID)
+		mustCancel(t, ctx, testSpaceID, listingID)
 	})
 
 	// Cancel declines every PENDING request: first is already withdrawn (not

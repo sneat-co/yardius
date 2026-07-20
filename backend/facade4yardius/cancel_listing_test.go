@@ -23,12 +23,12 @@ func cancelRequest(listingID string) CancelListingRequest {
 // append-only log without touching the publish entry, and clears the asset's
 // open-listing index.
 func TestCancelListing_ClosesListingAndAppendsLog(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
-	published := mustPublish(t, newPublishRequest(assetID))
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	published := mustPublish(t, ctx, newPublishRequest(assetID))
 	publishEntryBefore := *readLog(t, db, testSpaceID, published.ID)[0]
 
-	response := mustCancel(t, testSpaceID, published.ID)
+	response := mustCancel(t, ctx, testSpaceID, published.ID)
 	if response.ID != published.ID {
 		t.Errorf("response.ID = %q, want %q", response.ID, published.ID)
 	}
@@ -71,11 +71,11 @@ func TestCancelListing_ClosesListingAndAppendsLog(t *testing.T) {
 // request moves to `declined` with one decline log entry each, in the same
 // transaction that closes the listing.
 func TestCancelListing_DeclinesPendingRequests(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 
-	mustCancel(t, testSpaceID, listingID)
+	mustCancel(t, ctx, testSpaceID, listingID)
 
 	if got := readListing(t, db, testSpaceID, listingID).State; got != dbo4yardius.StateClosed {
 		t.Errorf("listing state = %q, want closed", got)
@@ -97,11 +97,11 @@ func TestCancelListing_DeclinesPendingRequests(t *testing.T) {
 // Verifies: yardius/yardius-mvp#ac:persistence-layout (writes are rejected
 // for non-members of the owning Space): a non-member cannot cancel.
 func TestCancelListing_NonMemberRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
-	published := mustPublish(t, newPublishRequest(assetID))
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	published := mustPublish(t, ctx, newPublishRequest(assetID))
 
-	_, err := CancelListing(userCtx(nonMemberUserID), cancelRequest(published.ID))
+	_, err := CancelListing(userCtx(ctx, nonMemberUserID), cancelRequest(published.ID))
 	if !errors.Is(err, facade.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized, got: %v", err)
 	}
@@ -111,21 +111,21 @@ func TestCancelListing_NonMemberRejected(t *testing.T) {
 }
 
 func TestCancelListing_NotFound(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 
-	_, err := CancelListing(userCtx(testUserID), cancelRequest("no-such-listing"))
+	_, err := CancelListing(userCtx(ctx, testUserID), cancelRequest("no-such-listing"))
 	if !errors.Is(err, ErrListingNotFound) {
 		t.Errorf("expected ErrListingNotFound, got: %v", err)
 	}
 }
 
 func TestCancelListing_AlreadyClosedRejected(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
-	assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
-	published := mustPublish(t, newPublishRequest(assetID))
-	mustCancel(t, testSpaceID, published.ID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
+	assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+	published := mustPublish(t, ctx, newPublishRequest(assetID))
+	mustCancel(t, ctx, testSpaceID, published.ID)
 
-	_, err := CancelListing(userCtx(testUserID), cancelRequest(published.ID))
+	_, err := CancelListing(userCtx(ctx, testUserID), cancelRequest(published.ID))
 	if !errors.Is(err, ErrListingNotOpen) {
 		t.Errorf("expected ErrListingNotOpen, got: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestCancelListing_StateMatrix(t *testing.T) {
 		{dbo4yardius.ListingTypeGiveaway, dbo4yardius.StateTransferred, false},
 	} {
 		t.Run(fmt.Sprintf("%s %s", tc.listingType, tc.state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 				AssetID:    "asset1",
@@ -161,7 +161,7 @@ func TestCancelListing_StateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := CancelListing(userCtx(testUserID), cancelRequest(listingID))
+			_, err := CancelListing(userCtx(ctx, testUserID), cancelRequest(listingID))
 			if tc.cancellable {
 				if err != nil {
 					t.Fatalf("expected cancel to succeed, got: %v", err)
@@ -182,13 +182,13 @@ func TestCancelListing_StateMatrix(t *testing.T) {
 }
 
 func TestCancelListing_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]CancelListingRequest{
 		"missing spaceID":   {ListingID: "listing1"},
 		"missing listingID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := CancelListing(userCtx(testUserID), request); err == nil {
+			if _, err := CancelListing(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

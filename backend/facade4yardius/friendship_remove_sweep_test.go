@@ -49,8 +49,8 @@ func readRequestInSpace(t *testing.T, db dal.DB, ownerSpaceID coretypes.SpaceID,
 // returns the listing to `available`, and the ex-friend no longer sees X's
 // Friends-visible listing through the discovery endpoint.
 func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) {
-	db := newFriendshipTestDB(t)
-	mustBefriendXY(t)
+	ctx, db := newFriendshipTestDB(t)
+	mustBefriendXY(t, ctx)
 
 	const listingID = "lb1"
 	seedListing(t, db, fsSpaceX, listingID, dbo4yardius.ListingDbo{
@@ -63,7 +63,7 @@ func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) 
 	})
 
 	// Adult B of Space Y requests to borrow X's listing → pending, X→requested.
-	reqResp, err := RequestToBorrow(userCtx(fsAdultB), RequestToBorrowRequest{
+	reqResp, err := RequestToBorrow(userCtx(ctx, fsAdultB), RequestToBorrowRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceY},
 		OwnerSpaceID: fsSpaceX,
 		ListingID:    listingID,
@@ -75,7 +75,7 @@ func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) 
 		t.Fatalf("precondition: listing state = %q, want requested", got)
 	}
 	// Before removal, B sees X's friends-visible listing via discovery.
-	before, err := GetAvailableListings(userCtx(fsAdultB), GetAvailableListingsRequest{})
+	before, err := GetAvailableListings(userCtx(ctx, fsAdultB), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() before error: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) 
 	}
 
 	// Adult A of Space X removes the friendship.
-	if err = RemoveFriendship(userCtx(fsAdultA), RemoveFriendshipRequest{
+	if err = RemoveFriendship(userCtx(ctx, fsAdultA), RemoveFriendshipRequest{
 		SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		FriendSpaceID: fsSpaceY,
 	}); err != nil {
@@ -104,7 +104,7 @@ func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) 
 		t.Errorf("listing state = %q, want available after removal", got)
 	}
 	// Visibility revoked: B no longer sees X's listing.
-	after, err := GetAvailableListings(userCtx(fsAdultB), GetAvailableListingsRequest{})
+	after, err := GetAvailableListings(userCtx(ctx, fsAdultB), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() after error: %v", err)
 	}
@@ -118,8 +118,8 @@ func TestRemoveFriendship_AutoDeclinesPendingAndRevokesVisibility(t *testing.T) 
 // has advanced past pending (approved / borrowed) is untouched by removal and
 // stays at its state, completable through its normal lifecycle.
 func TestRemoveFriendship_PreservesInFlightBorrow(t *testing.T) {
-	db := newFriendshipTestDB(t)
-	mustBefriendXY(t)
+	ctx, db := newFriendshipTestDB(t)
+	mustBefriendXY(t, ctx)
 
 	const listingID = "lb2"
 	seedListing(t, db, fsSpaceX, listingID, dbo4yardius.ListingDbo{
@@ -133,7 +133,7 @@ func TestRemoveFriendship_PreservesInFlightBorrow(t *testing.T) {
 	const reqID = "req-approved"
 	seedRequest(t, db, fsSpaceX, listingID, reqID, fsSpaceY, dbo4yardius.RequestStatusApproved)
 
-	if err := RemoveFriendship(userCtx(fsAdultA), RemoveFriendshipRequest{
+	if err := RemoveFriendship(userCtx(ctx, fsAdultA), RemoveFriendshipRequest{
 		SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		FriendSpaceID: fsSpaceY,
 	}); err != nil {

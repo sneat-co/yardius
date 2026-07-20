@@ -21,8 +21,8 @@ import (
 // request/approve/handover/return in order, and that the asset is republishable
 // once the loop closes (its single-open-listing index entry is cleared).
 func TestBorrowFullLoop_E2E(t *testing.T) {
-	db := newFriendshipTestDB(t)
-	mustBefriendXY(t)
+	ctx, db := newFriendshipTestDB(t)
+	mustBefriendXY(t, ctx)
 	assertState := func(want dbo4yardius.ListingState) {
 		t.Helper()
 		if got := readListing(t, db, fsSpaceX, "loop1").State; got != want {
@@ -42,7 +42,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	})
 
 	// Discovery: borrower B (member of the befriended Space Y) sees X's listing.
-	discovery, err := GetAvailableListings(userCtx(fsAdultB), GetAvailableListingsRequest{})
+	discovery, err := GetAvailableListings(userCtx(ctx, fsAdultB), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() error: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	}
 
 	// 1. B requests to borrow → Requested.
-	reqResp, err := RequestToBorrow(userCtx(fsAdultB), RequestToBorrowRequest{
+	reqResp, err := RequestToBorrow(userCtx(ctx, fsAdultB), RequestToBorrowRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceY},
 		OwnerSpaceID: fsSpaceX,
 		ListingID:    listingID,
@@ -62,7 +62,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	assertState(dbo4yardius.StateRequested)
 
 	// 2. A approves the request → Approved.
-	if _, err = ApproveRequest(userCtx(fsAdultA), ApproveRequestRequest{
+	if _, err = ApproveRequest(userCtx(ctx, fsAdultA), ApproveRequestRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		ListingID:    listingID,
 		RequestID:    reqResp.ID,
@@ -72,7 +72,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	assertState(dbo4yardius.StateApproved)
 
 	// 3. A confirms handover → Borrowed.
-	if _, err = ConfirmHandover(userCtx(fsAdultA), ConfirmHandoverRequest{
+	if _, err = ConfirmHandover(userCtx(ctx, fsAdultA), ConfirmHandoverRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		ListingID:    listingID,
 	}); err != nil {
@@ -81,7 +81,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	assertState(dbo4yardius.StateBorrowed)
 
 	// 4. A confirms return → Closed (via the unobserved returned auto-close hop).
-	if _, err = ConfirmReturn(userCtx(fsAdultA), ConfirmReturnRequest{
+	if _, err = ConfirmReturn(userCtx(ctx, fsAdultA), ConfirmReturnRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		ListingID:    listingID,
 	}); err != nil {
@@ -115,7 +115,7 @@ func TestBorrowFullLoop_E2E(t *testing.T) {
 	}
 
 	// Discovery no longer surfaces the closed listing.
-	after, err := GetAvailableListings(userCtx(fsAdultB), GetAvailableListingsRequest{})
+	after, err := GetAvailableListings(userCtx(ctx, fsAdultB), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() after close error: %v", err)
 	}

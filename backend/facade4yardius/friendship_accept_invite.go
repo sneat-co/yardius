@@ -187,7 +187,7 @@ func addSpaceFriendshipLinkageTx(
 ) error {
 	command := dbo4linkage.RelationshipItemRolesCommand{
 		ItemRef: newSpaceItemRef(relatedSpaceID),
-		Add: &dbo4linkage.RolesCommand{RolesOfItem: []dbo4linkage.RelationshipRoleID{role}},
+		Add:     &dbo4linkage.RolesCommand{RolesOfItem: []dbo4linkage.RelationshipRoleID{role}},
 	}
 	updates, err := linkage.data.AddRelationshipAndID(now, userID, linkage.spaceID, command)
 	if err != nil {

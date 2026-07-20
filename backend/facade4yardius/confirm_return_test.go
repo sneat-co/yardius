@@ -1,6 +1,7 @@
 package facade4yardius
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -23,12 +24,12 @@ func newConfirmReturnRequest(listingID string) ConfirmReturnRequest {
 // setupBorrowedListing seeds an approved borrow listing (setupApprovedBorrowListing)
 // and confirms handover, leaving the listing in state `borrowed`. Returns the
 // DB, the listing ID, and the asset ID.
-func setupBorrowedListing(t *testing.T) (db dal.DB, listingID, assetID string) {
+func setupBorrowedListing(t *testing.T) (ctx context.Context, db dal.DB, listingID, assetID string) {
 	t.Helper()
-	db, listingID, _ = setupApprovedBorrowListing(t)
+	ctx, db, listingID, _ = setupApprovedBorrowListing(t)
 	assetID = readListing(t, db, testSpaceID, listingID).AssetID
-	mustConfirmHandover(t, listingID)
-	return db, listingID, assetID
+	mustConfirmHandover(t, ctx, listingID)
+	return ctx, db, listingID, assetID
 }
 
 // Verifies: yardius/yardius-mvp#ac:transaction-log-append-only (the `return`
@@ -37,10 +38,10 @@ func setupBorrowedListing(t *testing.T) (db dal.DB, listingID, assetID string) {
 // recorded as a single event — see ConfirmReturn's doc comment), and clears
 // the asset's open-listing index so it can be published again.
 func TestConfirmReturn_ClosesListingAndAppendsLog(t *testing.T) {
-	db, listingID, assetID := setupBorrowedListing(t)
+	ctx, db, listingID, assetID := setupBorrowedListing(t)
 	logBefore := readLog(t, db, testSpaceID, listingID)
 
-	response := mustConfirmReturn(t, listingID)
+	response := mustConfirmReturn(t, ctx, listingID)
 	if response.ID != listingID {
 		t.Errorf("response.ID = %q, want %q", response.ID, listingID)
 	}
@@ -79,10 +80,10 @@ func TestConfirmReturn_ClosesListingAndAppendsLog(t *testing.T) {
 // The asset can be published again once its listing is closed via return —
 // the same republishable-after-close guarantee CancelListing provides.
 func TestConfirmReturn_AssetRepublishableAfterReturn(t *testing.T) {
-	db, listingID, assetID := setupBorrowedListing(t)
-	mustConfirmReturn(t, listingID)
+	ctx, db, listingID, assetID := setupBorrowedListing(t)
+	mustConfirmReturn(t, ctx, listingID)
 
-	republished, err := PublishListing(userCtx(testUserID), newPublishRequest(assetID))
+	republished, err := PublishListing(userCtx(ctx, testUserID), newPublishRequest(assetID))
 	if err != nil {
 		t.Fatalf("PublishListing() after return error: %v", err)
 	}
@@ -101,9 +102,9 @@ func TestConfirmReturn_AssetRepublishableAfterReturn(t *testing.T) {
 func TestConfirmReturn_OwnerOnlyMatrix(t *testing.T) {
 	for _, actorUserID := range []string{requesterUserY, requesterUserZ, nonMemberUserID} {
 		t.Run("actor "+actorUserID, func(t *testing.T) {
-			db, listingID, _ := setupBorrowedListing(t)
+			ctx, db, listingID, _ := setupBorrowedListing(t)
 
-			_, err := ConfirmReturn(userCtx(actorUserID), newConfirmReturnRequest(listingID))
+			_, err := ConfirmReturn(userCtx(ctx, actorUserID), newConfirmReturnRequest(listingID))
 			if !errors.Is(err, facade.ErrUnauthorized) {
 				t.Errorf("expected ErrUnauthorized, got: %v", err)
 			}
@@ -124,7 +125,7 @@ func TestConfirmReturn_ListingStateMatrix(t *testing.T) {
 		dbo4yardius.StateClosed,
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 				AssetID:    "asset1",
@@ -135,7 +136,7 @@ func TestConfirmReturn_ListingStateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := ConfirmReturn(userCtx(testUserID), newConfirmReturnRequest(listingID))
+			_, err := ConfirmReturn(userCtx(ctx, testUserID), newConfirmReturnRequest(listingID))
 			if !errors.Is(err, ErrListingNotAwaitingReturn) {
 				t.Fatalf("expected ErrListingNotAwaitingReturn, got: %v", err)
 			}
@@ -148,7 +149,7 @@ func TestConfirmReturn_ListingStateMatrix(t *testing.T) {
 
 // ConfirmReturn applies only to `borrow` listings.
 func TestConfirmReturn_GiveawayListingRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	const listingID = "listing1"
 	seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 		AssetID:    "asset1",
@@ -159,7 +160,7 @@ func TestConfirmReturn_GiveawayListingRejected(t *testing.T) {
 		CreatedBy:  testUserID,
 	})
 
-	_, err := ConfirmReturn(userCtx(testUserID), newConfirmReturnRequest(listingID))
+	_, err := ConfirmReturn(userCtx(ctx, testUserID), newConfirmReturnRequest(listingID))
 	if !errors.Is(err, ErrListingNotBorrowType) {
 		t.Errorf("expected ErrListingNotBorrowType, got: %v", err)
 	}
@@ -169,22 +170,22 @@ func TestConfirmReturn_GiveawayListingRejected(t *testing.T) {
 }
 
 func TestConfirmReturn_NotFound(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 
-	_, err := ConfirmReturn(userCtx(testUserID), newConfirmReturnRequest("no-such-listing"))
+	_, err := ConfirmReturn(userCtx(ctx, testUserID), newConfirmReturnRequest("no-such-listing"))
 	if !errors.Is(err, ErrListingNotFound) {
 		t.Errorf("expected ErrListingNotFound, got: %v", err)
 	}
 }
 
 func TestConfirmReturn_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]ConfirmReturnRequest{
 		"missing spaceID":   {ListingID: "listing1"},
 		"missing listingID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ConfirmReturn(userCtx(testUserID), request); err == nil {
+			if _, err := ConfirmReturn(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})
@@ -192,9 +193,9 @@ func TestConfirmReturn_ValidatesRequest(t *testing.T) {
 }
 
 // mustConfirmReturn confirms return as testUserID or fails the test.
-func mustConfirmReturn(t *testing.T, listingID string) ConfirmReturnResponse {
+func mustConfirmReturn(t *testing.T, ctx context.Context, listingID string) ConfirmReturnResponse {
 	t.Helper()
-	response, err := ConfirmReturn(userCtx(testUserID), newConfirmReturnRequest(listingID))
+	response, err := ConfirmReturn(userCtx(ctx, testUserID), newConfirmReturnRequest(listingID))
 	if err != nil {
 		t.Fatalf("ConfirmReturn() error: %v", err)
 	}
