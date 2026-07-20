@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/sneat-co/yardius/backend/dbo4yardius"
 )
 
@@ -87,10 +87,9 @@ func seedFriendship(t *testing.T, db dal.DB, spaceA, spaceB coretypes.SpaceID) {
 // newDiscoveryTestDB builds the member/friend/non-friend/friend-of-friend
 // fixture. It wraps the memory DB in the path-aware decorator because these are
 // inherently multi-space tests (see friendship_pathdb_test.go).
-func newDiscoveryTestDB(t *testing.T) dal.DB {
+func newDiscoveryTestDB(t *testing.T) (context.Context, dal.DB) {
 	t.Helper()
 	db := sneatcoretesting.NewMemoryDB()
-	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 
 	seedSpace(t, db, dvHome, dvViewer)
 	seedSpace(t, db, dvFriend, "frienduser")
@@ -125,7 +124,7 @@ func newDiscoveryTestDB(t *testing.T) dal.DB {
 	seedDiscoveryListings(t, db, dvFoF,
 		discoverySpec{"fof-friends", "asset-x1", dbo4yardius.ListingVisibilityFriends},
 	)
-	return db
+	return facade.WithSneatDB(context.Background(), db), db
 }
 
 // listingKey identifies a returned listing for set comparison.
@@ -146,9 +145,9 @@ func resultSet(response GetAvailableListingsResponse) map[listingKey]AvailableLi
 // TestGetAvailableListings_Scope proves the member/friend/non-friend/FoF matrix
 // (yardius/yardius-mvp#ac:listings-endpoint-scope).
 func TestGetAvailableListings_Scope(t *testing.T) {
-	newDiscoveryTestDB(t)
+	ctx, _ := newDiscoveryTestDB(t)
 
-	response, err := GetAvailableListings(userCtx(dvViewer), GetAvailableListingsRequest{})
+	response, err := GetAvailableListings(userCtx(ctx, dvViewer), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() error: %v", err)
 	}
@@ -184,8 +183,8 @@ func TestGetAvailableListings_Scope(t *testing.T) {
 // TestGetAvailableListings_FriendSpaceLabelled checks friend-space listings are
 // labelled by their owning Space (title enrichment).
 func TestGetAvailableListings_FriendSpaceLabelled(t *testing.T) {
-	newDiscoveryTestDB(t)
-	response, err := GetAvailableListings(userCtx(dvViewer), GetAvailableListingsRequest{})
+	ctx, _ := newDiscoveryTestDB(t)
+	response, err := GetAvailableListings(userCtx(ctx, dvViewer), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() error: %v", err)
 	}
@@ -209,8 +208,8 @@ func TestGetAvailableListings_FriendSpaceLabelled(t *testing.T) {
 // caller has no user record yet.
 func TestGetAvailableListings_NoUserRecord(t *testing.T) {
 	db := sneatcoretesting.NewMemoryDB()
-	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
-	response, err := GetAvailableListings(userCtx("ghost"), GetAvailableListingsRequest{})
+	ctx := facade.WithSneatDB(context.Background(), db)
+	response, err := GetAvailableListings(userCtx(ctx, "ghost"), GetAvailableListingsRequest{})
 	if err != nil {
 		t.Fatalf("GetAvailableListings() error: %v", err)
 	}

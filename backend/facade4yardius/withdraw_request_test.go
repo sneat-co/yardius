@@ -26,10 +26,10 @@ func newWithdrawRequest(requesterSpaceID coretypes.SpaceID, listingID, requestID
 // pending request removes it from the pending list (status `withdrawn`), logs
 // the withdrawal, and returns the listing to `available`.
 func TestWithdrawRequest_LastPendingReturnsListingToAvailable(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 
-	response, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID))
+	response, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID))
 	if err != nil {
 		t.Fatalf("WithdrawRequest() error: %v", err)
 	}
@@ -58,11 +58,11 @@ func TestWithdrawRequest_LastPendingReturnsListingToAvailable(t *testing.T) {
 // While another request is still pending, withdrawing one keeps the listing
 // in `requested`.
 func TestWithdrawRequest_KeepsRequestedWhileOthersPending(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 
-	if _, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
+	if _, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
 		t.Fatalf("WithdrawRequest() error: %v", err)
 	}
 	if got := readListing(t, db, testSpaceID, listingID).State; got != dbo4yardius.StateRequested {
@@ -89,14 +89,14 @@ func TestWithdrawRequest_OnlyRequesterMayWithdraw(t *testing.T) {
 		{name: "non-member of the claimed space", actorUserID: nonMemberUserID, actorSpace: requesterSpaceY, wantErr: facade.ErrUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			seedSpace(t, db, requesterSpaceY, requesterUserY, "userY2")
 			seedSpace(t, db, requesterSpaceZ, requesterUserZ)
-			assetID := seedAsset(t, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
-			published := mustPublish(t, newPublishRequest(assetID))
-			requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, published.ID)
+			assetID := seedAsset(t, ctx, testSpaceID, const4assetus.StatusActive, const4assetus.VisibilityPublic)
+			published := mustPublish(t, ctx, newPublishRequest(assetID))
+			requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, published.ID)
 
-			_, err := WithdrawRequest(userCtx(tc.actorUserID), newWithdrawRequest(tc.actorSpace, published.ID, requested.ID))
+			_, err := WithdrawRequest(userCtx(ctx, tc.actorUserID), newWithdrawRequest(tc.actorSpace, published.ID, requested.ID))
 			if !errors.Is(err, tc.wantErr) {
 				t.Errorf("expected %v, got: %v", tc.wantErr, err)
 			}
@@ -112,29 +112,29 @@ func TestWithdrawRequest_OnlyRequesterMayWithdraw(t *testing.T) {
 
 // A request that is no longer pending cannot be withdrawn again.
 func TestWithdrawRequest_NotPendingRejected(t *testing.T) {
-	_, listingID := setupBorrowListing(t)
-	requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	if _, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID)); err != nil {
+	ctx, _, listingID := setupBorrowListing(t)
+	requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	if _, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID)); err != nil {
 		t.Fatalf("first WithdrawRequest() error: %v", err)
 	}
 
-	_, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID))
+	_, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, requested.ID))
 	if !errors.Is(err, ErrRequestNotPending) {
 		t.Errorf("expected ErrRequestNotPending, got: %v", err)
 	}
 }
 
 func TestWithdrawRequest_RequestNotFound(t *testing.T) {
-	_, listingID := setupBorrowListing(t)
+	ctx, _, listingID := setupBorrowListing(t)
 
-	_, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, "no-such-request"))
+	_, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, "no-such-request"))
 	if !errors.Is(err, ErrRequestNotFound) {
 		t.Errorf("expected ErrRequestNotFound, got: %v", err)
 	}
 }
 
 func TestWithdrawRequest_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]WithdrawRequestRequest{
 		"missing spaceID": {
 			OwnerSpaceID: testSpaceID, ListingID: "listing1", RequestID: "request1"},
@@ -146,7 +146,7 @@ func TestWithdrawRequest_ValidatesRequest(t *testing.T) {
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: requesterSpaceY}, OwnerSpaceID: testSpaceID, ListingID: "listing1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := WithdrawRequest(userCtx(requesterUserY), request); err == nil {
+			if _, err := WithdrawRequest(userCtx(ctx, requesterUserY), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

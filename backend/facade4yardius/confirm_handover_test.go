@@ -1,6 +1,7 @@
 package facade4yardius
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -21,9 +22,9 @@ func newConfirmHandoverRequest(listingID string) ConfirmHandoverRequest {
 }
 
 // mustConfirmHandover confirms handover as testUserID or fails the test.
-func mustConfirmHandover(t *testing.T, listingID string) ConfirmHandoverResponse {
+func mustConfirmHandover(t *testing.T, ctx context.Context, listingID string) ConfirmHandoverResponse {
 	t.Helper()
-	response, err := ConfirmHandover(userCtx(testUserID), newConfirmHandoverRequest(listingID))
+	response, err := ConfirmHandover(userCtx(ctx, testUserID), newConfirmHandoverRequest(listingID))
 	if err != nil {
 		t.Fatalf("ConfirmHandover() error: %v", err)
 	}
@@ -34,14 +35,14 @@ func mustConfirmHandover(t *testing.T, listingID string) ConfirmHandoverResponse
 // published `borrow` listing, one request from the requester, and approves
 // it — leaving the listing in state `approved` with exactly one approved
 // request. Returns the DB, the listing ID, and the approved request ID.
-func setupApprovedBorrowListing(t *testing.T) (db dal.DB, listingID, requestID string) {
+func setupApprovedBorrowListing(t *testing.T) (ctx context.Context, db dal.DB, listingID, requestID string) {
 	t.Helper()
-	db, listingID = setupBorrowListing(t)
-	requested := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	if _, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, requested.ID)); err != nil {
+	ctx, db, listingID = setupBorrowListing(t)
+	requested := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	if _, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, requested.ID)); err != nil {
 		t.Fatalf("ApproveRequest() error: %v", err)
 	}
-	return db, listingID, requested.ID
+	return ctx, db, listingID, requested.ID
 }
 
 // Verifies: yardius/yardius-mvp#ac:transaction-log-append-only (the
@@ -49,10 +50,10 @@ func setupApprovedBorrowListing(t *testing.T) (db dal.DB, listingID, requestID s
 // listing to `borrowed` and appends exactly one `handover` log entry with the
 // approving owner as the acting member.
 func TestConfirmHandover_MovesApprovedToBorrowed(t *testing.T) {
-	db, listingID, _ := setupApprovedBorrowListing(t)
+	ctx, db, listingID, _ := setupApprovedBorrowListing(t)
 	logBefore := readLog(t, db, testSpaceID, listingID)
 
-	response := mustConfirmHandover(t, listingID)
+	response := mustConfirmHandover(t, ctx, listingID)
 	if response.ID != listingID {
 		t.Errorf("response.ID = %q, want %q", response.ID, listingID)
 	}
@@ -87,9 +88,9 @@ func TestConfirmHandover_MovesApprovedToBorrowed(t *testing.T) {
 func TestConfirmHandover_OwnerOnlyMatrix(t *testing.T) {
 	for _, actorUserID := range []string{requesterUserY, requesterUserZ, nonMemberUserID} {
 		t.Run("actor "+actorUserID, func(t *testing.T) {
-			db, listingID, _ := setupApprovedBorrowListing(t)
+			ctx, db, listingID, _ := setupApprovedBorrowListing(t)
 
-			_, err := ConfirmHandover(userCtx(actorUserID), newConfirmHandoverRequest(listingID))
+			_, err := ConfirmHandover(userCtx(ctx, actorUserID), newConfirmHandoverRequest(listingID))
 			if !errors.Is(err, facade.ErrUnauthorized) {
 				t.Errorf("expected ErrUnauthorized, got: %v", err)
 			}
@@ -110,7 +111,7 @@ func TestConfirmHandover_ListingStateMatrix(t *testing.T) {
 		dbo4yardius.StateClosed,
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 				AssetID:    "asset1",
@@ -121,7 +122,7 @@ func TestConfirmHandover_ListingStateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := ConfirmHandover(userCtx(testUserID), newConfirmHandoverRequest(listingID))
+			_, err := ConfirmHandover(userCtx(ctx, testUserID), newConfirmHandoverRequest(listingID))
 			if !errors.Is(err, ErrListingNotAwaitingHandover) {
 				t.Fatalf("expected ErrListingNotAwaitingHandover, got: %v", err)
 			}
@@ -134,7 +135,7 @@ func TestConfirmHandover_ListingStateMatrix(t *testing.T) {
 
 // ConfirmHandover applies only to `borrow` listings.
 func TestConfirmHandover_GiveawayListingRejected(t *testing.T) {
-	db := newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 	const listingID = "listing1"
 	seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 		AssetID:    "asset1",
@@ -145,7 +146,7 @@ func TestConfirmHandover_GiveawayListingRejected(t *testing.T) {
 		CreatedBy:  testUserID,
 	})
 
-	_, err := ConfirmHandover(userCtx(testUserID), newConfirmHandoverRequest(listingID))
+	_, err := ConfirmHandover(userCtx(ctx, testUserID), newConfirmHandoverRequest(listingID))
 	if !errors.Is(err, ErrListingNotBorrowType) {
 		t.Errorf("expected ErrListingNotBorrowType, got: %v", err)
 	}
@@ -155,22 +156,22 @@ func TestConfirmHandover_GiveawayListingRejected(t *testing.T) {
 }
 
 func TestConfirmHandover_NotFound(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 
-	_, err := ConfirmHandover(userCtx(testUserID), newConfirmHandoverRequest("no-such-listing"))
+	_, err := ConfirmHandover(userCtx(ctx, testUserID), newConfirmHandoverRequest("no-such-listing"))
 	if !errors.Is(err, ErrListingNotFound) {
 		t.Errorf("expected ErrListingNotFound, got: %v", err)
 	}
 }
 
 func TestConfirmHandover_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]ConfirmHandoverRequest{
 		"missing spaceID":   {ListingID: "listing1"},
 		"missing listingID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ConfirmHandover(userCtx(testUserID), request); err == nil {
+			if _, err := ConfirmHandover(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})

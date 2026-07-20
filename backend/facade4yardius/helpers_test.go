@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/assetus/backend/dto4assetus"
@@ -17,6 +16,7 @@ import (
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/sneat-co/yardius/backend/dbo4yardius"
 )
 
@@ -32,12 +32,11 @@ const testSpaceID coretypes.SpaceID = "space1"
 // newTestDBWithSpace builds an in-memory dalgo DB seeded with a single family
 // Space record (members = userIDs), wires facade.GetSneatDB to it, and
 // returns the DB. Mirrors the sizeus/assetus facade test harness.
-func newTestDBWithSpace(t *testing.T, spaceID coretypes.SpaceID, userIDs ...string) dal.DB {
+func newTestDBWithSpace(t *testing.T, spaceID coretypes.SpaceID, userIDs ...string) (context.Context, dal.DB) {
 	t.Helper()
 	db := sneatcoretesting.NewMemoryDB()
-	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	seedSpace(t, db, spaceID, userIDs...)
-	return db
+	return facade.WithSneatDB(context.Background(), db), db
 }
 
 // seedSpace inserts one family Space with the given members into db.
@@ -64,16 +63,16 @@ func seedSpace(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, userIDs ...st
 }
 
 // userCtx returns a ContextWithUser for the given user.
-func userCtx(userID string) facade.ContextWithUser {
-	return facade.NewContextWithUserID(context.Background(), userID)
+func userCtx(ctx context.Context, userID string) facade.ContextWithUser {
+	return facade.NewContextWithUserID(ctx, userID)
 }
 
 // seedAsset creates an Assetus asset in the given Space through the REAL
 // assetus facade (Yardius consumes assetus records read-only, so tests seed
 // them the same way Assetus writes them) and returns the asset ID.
-func seedAsset(t *testing.T, spaceID coretypes.SpaceID, status const4assetus.Status, visibility const4assetus.Visibility) string {
+func seedAsset(t *testing.T, ctx context.Context, spaceID coretypes.SpaceID, status const4assetus.Status, visibility const4assetus.Visibility) string {
 	t.Helper()
-	created, err := facade4assetus.CreateAsset(userCtx(testUserID), dto4assetus.CreateAssetRequest{
+	created, err := facade4assetus.CreateAsset(userCtx(ctx, testUserID), dto4assetus.CreateAssetRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: spaceID},
 		Name:         "Lego box",
 		Category:     const4assetus.CategoryToys,
@@ -98,9 +97,9 @@ func newPublishRequest(assetID string) PublishListingRequest {
 }
 
 // mustPublish publishes a listing as testUserID or fails the test.
-func mustPublish(t *testing.T, request PublishListingRequest) PublishListingResponse {
+func mustPublish(t *testing.T, ctx context.Context, request PublishListingRequest) PublishListingResponse {
 	t.Helper()
-	response, err := PublishListing(userCtx(testUserID), request)
+	response, err := PublishListing(userCtx(ctx, testUserID), request)
 	if err != nil {
 		t.Fatalf("PublishListing() error: %v", err)
 	}
@@ -108,9 +107,9 @@ func mustPublish(t *testing.T, request PublishListingRequest) PublishListingResp
 }
 
 // mustCancel cancels a listing as testUserID or fails the test.
-func mustCancel(t *testing.T, spaceID coretypes.SpaceID, listingID string) CancelListingResponse {
+func mustCancel(t *testing.T, ctx context.Context, spaceID coretypes.SpaceID, listingID string) CancelListingResponse {
 	t.Helper()
-	response, err := CancelListing(userCtx(testUserID), CancelListingRequest{
+	response, err := CancelListing(userCtx(ctx, testUserID), CancelListingRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: spaceID},
 		ListingID:    listingID,
 	})

@@ -17,7 +17,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/ext-contactus/backend/contactusmodels/const4contactus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
@@ -28,6 +27,7 @@ import (
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/strongo/strongoapp/person"
 	"github.com/strongo/strongoapp/with"
 )
@@ -85,23 +85,22 @@ func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[c
 // family Space Y with adult B and non-adult child B, plus a user that is a
 // member of no space. The memory DB is wrapped in the path-aware decorator
 // (see friendship_pathdb_test.go) because these are two-space tests.
-func newFriendshipTestDB(t *testing.T) dal.DB {
+func newFriendshipTestDB(t *testing.T) (context.Context, dal.DB) {
 	t.Helper()
 	db := sneatcoretesting.NewMemoryDB()
-	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	seedSpace(t, db, fsSpaceX, fsAdultA)
 	seedSpace(t, db, fsSpaceY, fsAdultB, fsChildB)
 	seedFriendshipUser(t, db, fsAdultA, map[coretypes.SpaceID][]string{fsSpaceX: fsMemberRoles(true)})
 	seedFriendshipUser(t, db, fsAdultB, map[coretypes.SpaceID][]string{fsSpaceY: fsMemberRoles(true)})
 	seedFriendshipUser(t, db, fsChildB, map[coretypes.SpaceID][]string{fsSpaceY: fsMemberRoles(false)})
 	seedFriendshipUser(t, db, fsRandom, map[coretypes.SpaceID][]string{})
-	return db
+	return facade.WithSneatDB(context.Background(), db), db
 }
 
 // mustCreateFriendshipInvite creates a friendship invite for Space X as adult A.
-func mustCreateFriendshipInvite(t *testing.T, spaceID coretypes.SpaceID, asUser string) CreateFriendshipInviteResponse {
+func mustCreateFriendshipInvite(t *testing.T, ctx context.Context, spaceID coretypes.SpaceID, asUser string) CreateFriendshipInviteResponse {
 	t.Helper()
-	response, err := CreateFriendshipInvite(userCtx(asUser), CreateFriendshipInviteRequest{
+	response, err := CreateFriendshipInvite(userCtx(ctx, asUser), CreateFriendshipInviteRequest{
 		SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: spaceID},
 	})
 	if err != nil {
@@ -111,10 +110,10 @@ func mustCreateFriendshipInvite(t *testing.T, spaceID coretypes.SpaceID, asUser 
 }
 
 // mustBefriendXY establishes the X↔Y friendship via the full invite→accept flow.
-func mustBefriendXY(t *testing.T) {
+func mustBefriendXY(t *testing.T, ctx context.Context) {
 	t.Helper()
-	invite := mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
-	if _, err := AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+	invite := mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
+	if _, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
 		InviteID:  invite.ID,
 		Pin:       invite.Pin,
 		ToSpaceID: fsSpaceY,
@@ -188,8 +187,8 @@ func countFriendshipInvites(t *testing.T, db dal.DB) int {
 
 func TestCreateFriendshipInvite(t *testing.T) {
 	t.Run("adult_member_creates_link_invite", func(t *testing.T) {
-		db := newFriendshipTestDB(t)
-		response, err := CreateFriendshipInvite(userCtx(fsAdultA), CreateFriendshipInviteRequest{
+		ctx, db := newFriendshipTestDB(t)
+		response, err := CreateFriendshipInvite(userCtx(ctx, fsAdultA), CreateFriendshipInviteRequest{
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		})
 		if err != nil {
@@ -230,8 +229,8 @@ func TestCreateFriendshipInvite(t *testing.T) {
 	})
 
 	t.Run("neighbour_role", func(t *testing.T) {
-		db := newFriendshipTestDB(t)
-		response, err := CreateFriendshipInvite(userCtx(fsAdultA), CreateFriendshipInviteRequest{
+		ctx, db := newFriendshipTestDB(t)
+		response, err := CreateFriendshipInvite(userCtx(ctx, fsAdultA), CreateFriendshipInviteRequest{
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 			Role:         RelationshipRoleNeighbour,
 		})
@@ -288,8 +287,8 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				db := newFriendshipTestDB(t)
-				_, err := CreateFriendshipInvite(userCtx(tt.asUser), tt.request)
+				ctx, db := newFriendshipTestDB(t)
+				_, err := CreateFriendshipInvite(userCtx(ctx, tt.asUser), tt.request)
 				if err == nil {
 					t.Fatal("CreateFriendshipInvite() expected an error")
 				}
@@ -307,13 +306,13 @@ func TestCreateFriendshipInvite(t *testing.T) {
 // TestAcceptFriendshipInvite_BefriendTwoSpaces verifies the acceptance
 // criterion yardius/yardius-mvp#ac:befriend-two-spaces end to end.
 func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
-	db := newFriendshipTestDB(t)
+	ctx, db := newFriendshipTestDB(t)
 
 	// Given an adult member A of family Space X creates a friendship invite link
-	invite := mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
+	invite := mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
 
 	// ...and an adult member B of family Space Y opens it. When B accepts:
-	response, err := AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+	response, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
 		InviteID:  invite.ID,
 		Pin:       invite.Pin,
 		ToSpaceID: fsSpaceY,
@@ -363,7 +362,7 @@ func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
 	}
 
 	// The invite is single-use: it is now accepted and can not be claimed again.
-	if _, err = AcceptFriendshipInvite(userCtx(fsAdultB), AcceptFriendshipInviteRequest{
+	if _, err = AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
 		InviteID:  invite.ID,
 		Pin:       invite.Pin,
 		ToSpaceID: fsSpaceY,
@@ -373,8 +372,8 @@ func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
 }
 
 func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
-	newInvite := func(t *testing.T) CreateFriendshipInviteResponse {
-		return mustCreateFriendshipInvite(t, fsSpaceX, fsAdultA)
+	newInvite := func(t *testing.T, ctx context.Context) CreateFriendshipInviteResponse {
+		return mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
 	}
 	tests := []struct {
 		name    string
@@ -422,9 +421,9 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			db := newFriendshipTestDB(t)
-			invite := newInvite(t)
-			if _, err := AcceptFriendshipInvite(userCtx(tt.asUser), tt.request(invite)); err == nil {
+			ctx, db := newFriendshipTestDB(t)
+			invite := newInvite(t, ctx)
+			if _, err := AcceptFriendshipInvite(userCtx(ctx, tt.asUser), tt.request(invite)); err == nil {
 				t.Fatal("AcceptFriendshipInvite() expected an error")
 			} else if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
 				t.Errorf("AcceptFriendshipInvite() error = %v, want %v", err, tt.wantErr)
@@ -439,8 +438,8 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 
 func TestListFriendSpaces(t *testing.T) {
 	t.Run("empty_before_accept", func(t *testing.T) {
-		newFriendshipTestDB(t)
-		response, err := ListFriendSpaces(userCtx(fsAdultA), ListFriendSpacesRequest{
+		ctx, _ := newFriendshipTestDB(t)
+		response, err := ListFriendSpaces(userCtx(ctx, fsAdultA), ListFriendSpacesRequest{
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		})
 		if err != nil {
@@ -452,8 +451,8 @@ func TestListFriendSpaces(t *testing.T) {
 	})
 
 	t.Run("visible_from_both_sides_after_accept", func(t *testing.T) {
-		newFriendshipTestDB(t)
-		mustBefriendXY(t)
+		ctx, _ := newFriendshipTestDB(t)
+		mustBefriendXY(t, ctx)
 		for _, side := range []struct {
 			asUser        string
 			spaceID       coretypes.SpaceID
@@ -463,7 +462,7 @@ func TestListFriendSpaces(t *testing.T) {
 			{fsAdultB, fsSpaceY, fsSpaceX},
 			{fsChildB, fsSpaceY, fsSpaceX}, // any member may read the list
 		} {
-			response, err := ListFriendSpaces(userCtx(side.asUser), ListFriendSpacesRequest{
+			response, err := ListFriendSpaces(userCtx(ctx, side.asUser), ListFriendSpacesRequest{
 				SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: side.spaceID},
 			})
 			if err != nil {
@@ -483,9 +482,9 @@ func TestListFriendSpaces(t *testing.T) {
 	})
 
 	t.Run("non_member_is_rejected", func(t *testing.T) {
-		newFriendshipTestDB(t)
-		mustBefriendXY(t)
-		if _, err := ListFriendSpaces(userCtx(fsRandom), ListFriendSpacesRequest{
+		ctx, _ := newFriendshipTestDB(t)
+		mustBefriendXY(t, ctx)
+		if _, err := ListFriendSpaces(userCtx(ctx, fsRandom), ListFriendSpacesRequest{
 			SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		}); !errors.Is(err, facade.ErrUnauthorized) {
 			t.Errorf("ListFriendSpaces() error = %v, want %v", err, facade.ErrUnauthorized)
@@ -516,9 +515,9 @@ func TestRemoveFriendship(t *testing.T) {
 		}
 		for _, side := range sides {
 			t.Run(side.name, func(t *testing.T) {
-				db := newFriendshipTestDB(t)
-				mustBefriendXY(t)
-				if err := RemoveFriendship(userCtx(side.asUser), RemoveFriendshipRequest{
+				ctx, db := newFriendshipTestDB(t)
+				mustBefriendXY(t, ctx)
+				if err := RemoveFriendship(userCtx(ctx, side.asUser), RemoveFriendshipRequest{
 					SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: side.spaceID},
 					FriendSpaceID: side.friendSpaceID,
 				}); err != nil {
@@ -530,7 +529,7 @@ func TestRemoveFriendship(t *testing.T) {
 					asUser  string
 					spaceID coretypes.SpaceID
 				}{{fsAdultA, fsSpaceX}, {fsAdultB, fsSpaceY}} {
-					response, err := ListFriendSpaces(userCtx(list.asUser), ListFriendSpacesRequest{
+					response, err := ListFriendSpaces(userCtx(ctx, list.asUser), ListFriendSpacesRequest{
 						SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: list.spaceID},
 					})
 					if err != nil {
@@ -585,11 +584,11 @@ func TestRemoveFriendship(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				db := newFriendshipTestDB(t)
+				ctx, db := newFriendshipTestDB(t)
 				if tt.befriend {
-					mustBefriendXY(t)
+					mustBefriendXY(t, ctx)
 				}
-				err := RemoveFriendship(userCtx(tt.asUser), tt.request)
+				err := RemoveFriendship(userCtx(ctx, tt.asUser), tt.request)
 				if err == nil {
 					t.Fatal("RemoveFriendship() expected an error")
 				}
@@ -610,15 +609,15 @@ func TestRemoveFriendship(t *testing.T) {
 // TestFriendshipRoundTrip re-establishes a friendship after removal — the
 // invite→accept→remove→invite→accept lifecycle.
 func TestFriendshipRoundTrip(t *testing.T) {
-	db := newFriendshipTestDB(t)
-	mustBefriendXY(t)
-	if err := RemoveFriendship(userCtx(fsAdultA), RemoveFriendshipRequest{
+	ctx, db := newFriendshipTestDB(t)
+	mustBefriendXY(t, ctx)
+	if err := RemoveFriendship(userCtx(ctx, fsAdultA), RemoveFriendshipRequest{
 		SpaceRequest:  dto4spaceus.SpaceRequest{SpaceID: fsSpaceX},
 		FriendSpaceID: fsSpaceY,
 	}); err != nil {
 		t.Fatalf("RemoveFriendship() error: %v", err)
 	}
-	mustBefriendXY(t) // a fresh invite is required: invites are single-use
+	mustBefriendXY(t, ctx) // a fresh invite is required: invites are single-use
 	if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) == nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) == nil {
 		t.Error("friendship not re-established after removal")
 	}

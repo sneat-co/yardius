@@ -26,11 +26,11 @@ func newApproveRequest(listingID, requestID string) ApproveRequestRequest {
 // auto-declines the other (one decline log entry each), moves the listing
 // requested → approved, and no further requests are accepted.
 func TestApproveRequest_ApprovesOneAndDeclinesRest(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+	ctx, db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 
-	response, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, first.ID))
+	response, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, first.ID))
 	if err != nil {
 		t.Fatalf("ApproveRequest() error: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestApproveRequest_ApprovesOneAndDeclinesRest(t *testing.T) {
 	// No further requests are accepted once approved.
 	const lateSpaceID coretypes.SpaceID = "spaceLate"
 	seedSpace(t, db, lateSpaceID, "userLate")
-	_, err = RequestToBorrow(userCtx("userLate"), newBorrowRequest(lateSpaceID, listingID))
+	_, err = RequestToBorrow(userCtx(ctx, "userLate"), newBorrowRequest(lateSpaceID, listingID))
 	if !errors.Is(err, ErrListingNotRequestable) {
 		t.Errorf("expected ErrListingNotRequestable after approval, got: %v", err)
 	}
@@ -89,11 +89,11 @@ func TestApproveRequest_ApprovesOneAndDeclinesRest(t *testing.T) {
 func TestApproveRequest_OwnerOnlyMatrix(t *testing.T) {
 	for _, actorUserID := range []string{requesterUserY, requesterUserZ, nonMemberUserID} {
 		t.Run("actor "+actorUserID, func(t *testing.T) {
-			db, listingID := setupBorrowListing(t)
-			first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-			second := mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
+			ctx, db, listingID := setupBorrowListing(t)
+			first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+			second := mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
 
-			_, err := ApproveRequest(userCtx(actorUserID), newApproveRequest(listingID, first.ID))
+			_, err := ApproveRequest(userCtx(ctx, actorUserID), newApproveRequest(listingID, first.ID))
 			if !errors.Is(err, facade.ErrUnauthorized) {
 				t.Errorf("expected ErrUnauthorized, got: %v", err)
 			}
@@ -119,7 +119,7 @@ func TestApproveRequest_ListingStateMatrix(t *testing.T) {
 		dbo4yardius.StateClosed,
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			db := newTestDBWithSpace(t, testSpaceID, testUserID)
+			ctx, db := newTestDBWithSpace(t, testSpaceID, testUserID)
 			const listingID = "listing1"
 			seedListing(t, db, testSpaceID, listingID, dbo4yardius.ListingDbo{
 				AssetID:    "asset1",
@@ -130,7 +130,7 @@ func TestApproveRequest_ListingStateMatrix(t *testing.T) {
 				CreatedBy:  testUserID,
 			})
 
-			_, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, "request1"))
+			_, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, "request1"))
 			if !errors.Is(err, ErrListingNotAwaitingApproval) {
 				t.Fatalf("expected ErrListingNotAwaitingApproval, got: %v", err)
 			}
@@ -144,14 +144,14 @@ func TestApproveRequest_ListingStateMatrix(t *testing.T) {
 // A withdrawn request cannot be approved (while another keeps the listing
 // `requested`).
 func TestApproveRequest_WithdrawnRequestRejected(t *testing.T) {
-	db, listingID := setupBorrowListing(t)
-	first := mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
-	mustRequestToBorrow(t, requesterUserZ, requesterSpaceZ, listingID)
-	if _, err := WithdrawRequest(userCtx(requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
+	ctx, db, listingID := setupBorrowListing(t)
+	first := mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
+	mustRequestToBorrow(t, ctx, requesterUserZ, requesterSpaceZ, listingID)
+	if _, err := WithdrawRequest(userCtx(ctx, requesterUserY), newWithdrawRequest(requesterSpaceY, listingID, first.ID)); err != nil {
 		t.Fatalf("WithdrawRequest() error: %v", err)
 	}
 
-	_, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, first.ID))
+	_, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, first.ID))
 	if !errors.Is(err, ErrRequestNotPending) {
 		t.Errorf("expected ErrRequestNotPending, got: %v", err)
 	}
@@ -161,24 +161,24 @@ func TestApproveRequest_WithdrawnRequestRejected(t *testing.T) {
 }
 
 func TestApproveRequest_RequestNotFound(t *testing.T) {
-	_, listingID := setupBorrowListing(t)
-	mustRequestToBorrow(t, requesterUserY, requesterSpaceY, listingID)
+	ctx, _, listingID := setupBorrowListing(t)
+	mustRequestToBorrow(t, ctx, requesterUserY, requesterSpaceY, listingID)
 
-	_, err := ApproveRequest(userCtx(testUserID), newApproveRequest(listingID, "no-such-request"))
+	_, err := ApproveRequest(userCtx(ctx, testUserID), newApproveRequest(listingID, "no-such-request"))
 	if !errors.Is(err, ErrRequestNotFound) {
 		t.Errorf("expected ErrRequestNotFound, got: %v", err)
 	}
 }
 
 func TestApproveRequest_ValidatesRequest(t *testing.T) {
-	newTestDBWithSpace(t, testSpaceID, testUserID)
+	ctx, _ := newTestDBWithSpace(t, testSpaceID, testUserID)
 	for name, request := range map[string]ApproveRequestRequest{
 		"missing spaceID":   {ListingID: "listing1", RequestID: "request1"},
 		"missing listingID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, RequestID: "request1"},
 		"missing requestID": {SpaceRequest: dto4spaceus.SpaceRequest{SpaceID: testSpaceID}, ListingID: "listing1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := ApproveRequest(userCtx(testUserID), request); err == nil {
+			if _, err := ApproveRequest(userCtx(ctx, testUserID), request); err == nil {
 				t.Error("expected a validation error")
 			}
 		})
