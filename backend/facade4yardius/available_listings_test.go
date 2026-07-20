@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dal-go/dalgo/adapters/dalgo2memory"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -73,9 +73,11 @@ func seedFriendship(t *testing.T, db dal.DB, spaceA, spaceB coretypes.SpaceID) {
 	t.Helper()
 	now := time.Now()
 	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := addSpaceFriendshipEdgeTx(ctx, tx, now, "seed", spaceA, spaceB, RelationshipRoleFriend); err != nil {
-			return err
-		}
+		return addSpaceFriendshipEdgeTx(ctx, tx, now, "seed", spaceA, spaceB, RelationshipRoleFriend)
+	}); err != nil {
+		t.Fatalf("seedFriendship(%s,%s): %v", spaceA, spaceB, err)
+	}
+	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return addSpaceFriendshipEdgeTx(ctx, tx, now, "seed", spaceB, spaceA, RelationshipRoleFriend)
 	}); err != nil {
 		t.Fatalf("seedFriendship(%s,%s): %v", spaceA, spaceB, err)
@@ -87,7 +89,7 @@ func seedFriendship(t *testing.T, db dal.DB, spaceA, spaceB coretypes.SpaceID) {
 // inherently multi-space tests (see friendship_pathdb_test.go).
 func newDiscoveryTestDB(t *testing.T) dal.DB {
 	t.Helper()
-	db := dalgo2memory.NewDB()
+	db := sneatcoretesting.NewMemoryDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 
 	seedSpace(t, db, dvHome, dvViewer)
@@ -206,7 +208,7 @@ func TestGetAvailableListings_FriendSpaceLabelled(t *testing.T) {
 // TestGetAvailableListings_NoUserRecord returns empty (not an error) when the
 // caller has no user record yet.
 func TestGetAvailableListings_NoUserRecord(t *testing.T) {
-	db := dalgo2memory.NewDB()
+	db := sneatcoretesting.NewMemoryDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	response, err := GetAvailableListings(userCtx("ghost"), GetAvailableListingsRequest{})
 	if err != nil {

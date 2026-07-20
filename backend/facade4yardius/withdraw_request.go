@@ -99,6 +99,17 @@ func WithdrawRequest(ctx facade.ContextWithUser, request WithdrawRequestRequest)
 				return fmt.Errorf("%w: request %q is %q",
 					ErrRequestNotPending, request.RequestID, reqEntry.Data.Status)
 			}
+			allRequests, err := listAllRequests(ctx, tx, request.OwnerSpaceID, request.ListingID)
+			if err != nil {
+				return err
+			}
+			othersPending := false
+			for _, other := range allRequests {
+				if other.ID != request.RequestID && other.Data.IsPending() {
+					othersPending = true
+					break
+				}
+			}
 
 			// The request leaves the pending list (status withdrawn); the
 			// record itself stays for audit, like the transaction log.
@@ -123,10 +134,6 @@ func WithdrawRequest(ctx facade.ContextWithUser, request WithdrawRequestRequest)
 			// The listing returns to `available` when no other pending
 			// requests remain (requested → available).
 			if listing.Data.State == dbo4yardius.StateRequested {
-				var othersPending bool
-				if othersPending, err = hasOtherPendingRequests(ctx, tx, request.OwnerSpaceID, request.ListingID, request.RequestID); err != nil {
-					return err
-				}
 				if !othersPending {
 					listing.Data.State = dbo4yardius.StateAvailable
 					if err = tx.Update(ctx, listing.Key, []update.Update{

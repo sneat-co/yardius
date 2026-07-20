@@ -45,14 +45,21 @@ func autoDeclinePendingBetween(
 	at time.Time,
 	actingUserID string,
 	declined map[string]bool,
+	modules map[coretypes.SpaceID]*dbo4yardius.YardiusSpaceDbo,
 ) error {
-	moduleData := new(dbo4yardius.YardiusSpaceDbo)
-	moduleKey := dbo4spaceus.NewSpaceModuleKey(ownerSpaceID, dbo4yardius.ExtensionID)
-	if err := tx.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
-		if dal.IsNotFound(err) {
-			return nil // No yardius module entry — no open listings to sweep.
+	moduleData, loaded := modules[ownerSpaceID]
+	if loaded && moduleData == nil {
+		return nil // Preloaded absence: this space has no yardius module.
+	}
+	if !loaded {
+		moduleData = new(dbo4yardius.YardiusSpaceDbo)
+		moduleKey := dbo4spaceus.NewSpaceModuleKey(ownerSpaceID, dbo4yardius.ExtensionID)
+		if err := tx.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
+			if dal.IsNotFound(err) {
+				return nil // No yardius module entry — no open listings to sweep.
+			}
+			return fmt.Errorf("failed to get yardius module entry of space %s: %w", ownerSpaceID, err)
 		}
-		return fmt.Errorf("failed to get yardius module entry of space %s: %w", ownerSpaceID, err)
 	}
 
 	listingIDs := make([]string, 0, len(moduleData.OpenListingIDByAssetID))

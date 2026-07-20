@@ -6,9 +6,11 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
+	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/yardius/backend/dbo4yardius"
 	"github.com/strongo/validation"
 )
 
@@ -71,6 +73,12 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 			// Load both sides of the edge. A missing linkage record means that
 			// side has no edge; the removal still heals a one-sided edge.
 			removed := false
+			type pendingEdgeRemoval struct {
+				spaceID coretypes.SpaceID
+				record  dal.Record
+				data    *dbo4linkage.WithRelatedAndIDs
+			}
+			removals := make([]pendingEdgeRemoval, 0, 2)
 			for _, side := range []struct {
 				spaceID       coretypes.SpaceID
 				friendSpaceID coretypes.SpaceID
@@ -88,12 +96,6 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 				if getFriendshipEdge(data, side.friendSpaceID) == nil {
 					continue
 				}
-				// RemoveRelatedAndID mutates data in place (drops the related
-				// item and recomputes relatedIDs); persist the whole mutated
-				// record with Set — the record is held by this transaction, and
-				// a full write behaves identically across DB adapters (the
-				// field-path delete updates it also returns are not applied
-				// uniformly by every adapter).
 				updates := dbo4linkage.RemoveRelatedAndID(
 					side.spaceID, &data.WithRelated, &data.WithRelatedIDs,
 					newSpaceItemRef(side.friendSpaceID))
@@ -103,14 +105,25 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 				if err = data.Validate(); err != nil {
 					return fmt.Errorf("linkage record of space %s prepared for update is not valid: %w", side.spaceID, err)
 				}
-				if err = tx.Set(ctx, record); err != nil {
-					return fmt.Errorf("failed to update linkage record of space %s: %w", side.spaceID, err)
-				}
+				removals = append(removals, pendingEdgeRemoval{spaceID: side.spaceID, record: record, data: data})
 				removed = true
 			}
 			if !removed {
 				return fmt.Errorf("%w: no friendship edge between spaces %s and %s",
 					ErrFriendshipNotFound, request.SpaceID, request.FriendSpaceID)
+			}
+			modules := make(map[coretypes.SpaceID]*dbo4yardius.YardiusSpaceDbo, 2)
+			for _, spaceID := range []coretypes.SpaceID{request.SpaceID, request.FriendSpaceID} {
+				moduleData := new(dbo4yardius.YardiusSpaceDbo)
+				moduleKey := dbo4spaceus.NewSpaceModuleKey(spaceID, dbo4yardius.ExtensionID)
+				if err = tx.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
+					if dal.IsNotFound(err) {
+						modules[spaceID] = nil
+						continue
+					}
+					return fmt.Errorf("failed to get yardius module entry of space %s: %w", spaceID, err)
+				}
+				modules[spaceID] = moduleData
 			}
 
 			// Settle the sharing state the edge enabled: auto-decline pending
@@ -118,11 +131,18 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 			// this same transaction. In-flight (approved/claimed) transactions
 			// are not pending and are left untouched.
 			declined := make(map[string]bool)
-			if err = autoDeclinePendingBetween(ctx, tx, request.SpaceID, request.FriendSpaceID, params.Started, params.UserID(), declined); err != nil {
+			if err = autoDeclinePendingBetween(ctx, tx, request.SpaceID, request.FriendSpaceID, params.Started, params.UserID(), declined, modules); err != nil {
 				return err
 			}
-			if err = autoDeclinePendingBetween(ctx, tx, request.FriendSpaceID, request.SpaceID, params.Started, params.UserID(), declined); err != nil {
+			if err = autoDeclinePendingBetween(ctx, tx, request.FriendSpaceID, request.SpaceID, params.Started, params.UserID(), declined, modules); err != nil {
 				return err
+			}
+			for _, removal := range removals {
+				// All reads (including the pending-request sweep) have completed;
+				// now persist the symmetric edge removals.
+				if err = tx.Set(ctx, removal.record); err != nil {
+					return fmt.Errorf("failed to update linkage record of space %s: %w", removal.spaceID, err)
+				}
 			}
 			return nil
 		})

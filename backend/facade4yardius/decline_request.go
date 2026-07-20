@@ -89,6 +89,17 @@ func DeclineRequest(ctx facade.ContextWithUser, request DeclineRequestRequest) (
 				return fmt.Errorf("%w: request %q is %q",
 					ErrRequestNotPending, request.RequestID, reqEntry.Data.Status)
 			}
+			allRequests, err := listAllRequests(ctx, tx, request.SpaceID, request.ListingID)
+			if err != nil {
+				return err
+			}
+			othersPending := false
+			for _, other := range allRequests {
+				if other.ID != request.RequestID && other.Data.IsPending() {
+					othersPending = true
+					break
+				}
+			}
 
 			if err = declineRequestEntry(ctx, tx, request.SpaceID, request.ListingID, reqEntry,
 				params.Started, params.UserID()); err != nil {
@@ -97,10 +108,6 @@ func DeclineRequest(ctx facade.ContextWithUser, request DeclineRequestRequest) (
 
 			// The listing returns to `available` when no other pending
 			// requests remain; it stays `requested` while others are pending.
-			var othersPending bool
-			if othersPending, err = hasOtherPendingRequests(ctx, tx, request.SpaceID, request.ListingID, request.RequestID); err != nil {
-				return err
-			}
 			if !othersPending {
 				listing.Data.State = dbo4yardius.StateAvailable
 				if err = tx.Update(ctx, listing.Key, []update.Update{

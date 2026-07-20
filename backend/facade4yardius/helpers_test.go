@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dal-go/dalgo/adapters/dalgo2memory"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/assetus/backend/dto4assetus"
@@ -34,7 +34,7 @@ const testSpaceID coretypes.SpaceID = "space1"
 // returns the DB. Mirrors the sizeus/assetus facade test harness.
 func newTestDBWithSpace(t *testing.T, spaceID coretypes.SpaceID, userIDs ...string) dal.DB {
 	t.Helper()
-	db := dalgo2memory.NewDB()
+	db := sneatcoretesting.NewMemoryDB()
 	facade.GetSneatDB = func(context.Context) (dal.DB, error) { return db, nil }
 	seedSpace(t, db, spaceID, userIDs...)
 	return db
