@@ -1,6 +1,7 @@
 // Main entry point for the standalone Yardius product (yardius.app).
 // The app id stays `yardius` (the extension id registered with the Sneat
 // platform, and also the brand of this standalone surface).
+import { provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import {
@@ -18,6 +19,7 @@ import { registerIonicons } from './register-ionicons';
 
 bootstrapApplication(App, {
   providers: [
+    provideZonelessChangeDetection(),
     ...getStandardSneatProviders(yardiusAppEnvironmentConfig),
     // Bind the contract tokens (YARDIUS_FRIENDSHIP_SERVICE, YARDIUS_LISTING_SERVICE,
     // …) to their concrete implementations. The app is the composition root and

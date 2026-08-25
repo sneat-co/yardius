@@ -23,7 +23,7 @@ import {
   IonSpinner,
   IonTitle,
   IonToolbar,
-} from '@ionic/angular/standalone';
+} from '@ionic/angular';
 import { SneatUserService } from '@sneat/auth-core';
 import { SpaceNavService } from '@sneat/space-services';
 import { YARDIUS_FRIENDSHIP_SERVICE } from '@sneat/extension-yardius-contract';
