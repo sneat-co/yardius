@@ -24,7 +24,7 @@ import {
   IonSpinner,
   IonTitle,
   IonToolbar,
-} from '@ionic/angular/standalone';
+} from '@ionic/angular';
 import { spacePageUrl } from '@sneat/space-components';
 import { ISpaceContext } from '@sneat/space-models';
 import {
