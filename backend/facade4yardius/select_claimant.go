@@ -5,7 +5,8 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -72,7 +73,7 @@ func SelectClaimant(ctx facade.ContextWithUser, request SelectClaimantRequest) (
 		func(ctx facade.ContextWithUser, tx dal.ReadwriteTransaction, params *dal4spaceus.ModuleSpaceWorkerParams[*dbo4yardius.YardiusSpaceDbo]) (err error) {
 			listing := dbo4yardius.NewListingEntry(request.SpaceID, request.ListingID)
 			if err = tx.Get(ctx, listing.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: listing %q does not exist in space %q",
 						ErrListingNotFound, request.ListingID, request.SpaceID)
 				}

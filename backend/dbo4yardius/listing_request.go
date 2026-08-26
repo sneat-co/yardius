@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/record"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/strongo/validation"
 )
@@ -117,8 +117,8 @@ type ListingRequestEntry = record.DataWithID[string, *ListingRequestDbo]
 
 // NewListingRequestKey builds the dalgo key for a listing request:
 // /spaces/{ownerSpaceID}/ext/yardius/listings/{listingID}/requests/{requestID}.
-func NewListingRequestKey(ownerSpaceID coretypes.SpaceID, listingID, requestID string) *dal.Key {
-	return dal.NewKeyWithParentAndID(NewListingKey(ownerSpaceID, listingID), RequestsCollection, requestID)
+func NewListingRequestKey(ownerSpaceID coretypes.SpaceID, listingID, requestID string) *record.Key {
+	return record.NewKeyWithParentAndID(NewListingKey(ownerSpaceID, listingID), RequestsCollection, requestID)
 }
 
 // NewListingRequestEntry builds an empty ListingRequestEntry addressed by
@@ -128,7 +128,7 @@ func NewListingRequestEntry(ownerSpaceID coretypes.SpaceID, listingID, requestID
 	entry.ID = requestID
 	entry.Key = key
 	entry.Data = new(ListingRequestDbo)
-	entry.Record = dal.NewRecordWithData(key, entry.Data)
+	entry.Record = record.NewRecordWithData(key, entry.Data)
 	return
 }
 

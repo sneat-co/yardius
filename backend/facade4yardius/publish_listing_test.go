@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -51,16 +51,16 @@ func TestPublishListing_PersistsListingAndLogUnderSpaceModulePath(t *testing.T) 
 	// /spaces/{ownerSpaceID}/ext/yardius/listings/{listingID} — the key is
 	// built by hand here so the layout itself is asserted, not just the
 	// helper's own key builder.
-	rawKey := dal.NewKeyWithParentAndID(
-		dal.NewKeyWithParentAndID(
-			dal.NewKeyWithID(dbo4spaceus.SpacesCollection, string(testSpaceID)),
+	rawKey := record.NewKeyWithParentAndID(
+		record.NewKeyWithParentAndID(
+			record.NewKeyWithID(dbo4spaceus.SpacesCollection, string(testSpaceID)),
 			dbo4spaceus.SpaceModulesCollection, dbo4yardius.ExtensionID),
 		dbo4yardius.ListingsCollection, published.ID)
 	if got, want := rawKey.String(), fmt.Sprintf("spaces/%s/ext/yardius/listings/%s", testSpaceID, published.ID); got != want {
 		t.Fatalf("raw key path = %q, want %q", got, want)
 	}
 	stored := new(dbo4yardius.ListingDbo)
-	if err := db.Get(userCtx(ctx, testUserID), dal.NewRecordWithData(rawKey, stored)); err != nil {
+	if err := db.Get(userCtx(ctx, testUserID), record.NewRecordWithData(rawKey, stored)); err != nil {
 		t.Fatalf("listing is not stored at %q: %v", rawKey.String(), err)
 	}
 	if stored.AssetID != published.Listing.AssetID ||

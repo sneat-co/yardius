@@ -6,7 +6,8 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/assetus/backend/dal4assetus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
@@ -111,7 +112,7 @@ func PublishListing(ctx facade.ContextWithUser, request PublishListingRequest) (
 			// the asset is owned by that Space.
 			asset := dal4assetus.NewAssetEntry(request.SpaceID, request.AssetID)
 			if err = tx.Get(ctx, asset.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: asset %q is not owned by space %q",
 						ErrAssetNotFound, request.AssetID, request.SpaceID)
 				}

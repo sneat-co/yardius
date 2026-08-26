@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/assetus/backend/const4assetus"
 	"github.com/sneat-co/assetus/backend/dto4assetus"
 	"github.com/sneat-co/assetus/backend/facade4assetus"
@@ -134,7 +135,7 @@ func listingExists(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID
 	t.Helper()
 	entry := dbo4yardius.NewListingEntry(spaceID, listingID)
 	err := db.Get(context.Background(), entry.Record)
-	if dal.IsNotFound(err) {
+	if record.IsNotFound(err) {
 		return false
 	}
 	if err != nil {
@@ -147,8 +148,8 @@ func listingExists(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID
 func countListings(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) int {
 	t.Helper()
 	q := dal.From(dbo4yardius.ListingsCollectionRef(spaceID)).NewQuery().
-		SelectIntoRecord(func() dal.Record {
-			return dal.NewRecordWithIncompleteKey(dbo4yardius.ListingsCollection, reflect.String, new(dbo4yardius.ListingDbo))
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(dbo4yardius.ListingsCollection, reflect.String, new(dbo4yardius.ListingDbo))
 		})
 	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
 	if err != nil {
@@ -161,8 +162,8 @@ func countListings(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) int {
 func readLog(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID string) []*dbo4yardius.TransactionLogEntryDbo {
 	t.Helper()
 	q := dal.From(dbo4yardius.TransactionLogCollectionRef(spaceID, listingID)).NewQuery().
-		SelectIntoRecord(func() dal.Record {
-			return dal.NewRecordWithIncompleteKey(dbo4yardius.TransactionLogCollection, reflect.String, new(dbo4yardius.TransactionLogEntryDbo))
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(dbo4yardius.TransactionLogCollection, reflect.String, new(dbo4yardius.TransactionLogEntryDbo))
 		})
 	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
 	if err != nil {
@@ -182,8 +183,8 @@ func readModuleEntry(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) *dbo4ya
 	t.Helper()
 	data := new(dbo4yardius.YardiusSpaceDbo)
 	key := dbo4spaceus.NewSpaceModuleKey(spaceID, dbo4yardius.ExtensionID)
-	err := db.Get(context.Background(), dal.NewRecordWithData(key, data))
-	if dal.IsNotFound(err) {
+	err := db.Get(context.Background(), record.NewRecordWithData(key, data))
+	if record.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
@@ -216,7 +217,7 @@ func seedListing(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID s
 		}
 		moduleData.CreatedAt = time.Now()
 		moduleData.CreatedBy = "seed"
-		return tx.Set(ctx, dal.NewRecordWithData(moduleKey, moduleData))
+		return tx.Set(ctx, record.NewRecordWithData(moduleKey, moduleData))
 	}); err != nil {
 		t.Fatalf("failed to seed listing: %v", err)
 	}

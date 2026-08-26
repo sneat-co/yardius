@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -60,7 +61,7 @@ func seedDiscoveryListings(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, s
 		moduleData := &dbo4yardius.YardiusSpaceDbo{OpenListingIDByAssetID: index}
 		moduleData.CreatedAt = now
 		moduleData.CreatedBy = "seed"
-		return tx.Set(ctx, dal.NewRecordWithData(moduleKey, moduleData))
+		return tx.Set(ctx, record.NewRecordWithData(moduleKey, moduleData))
 	}); err != nil {
 		t.Fatalf("seedDiscoveryListings(%s): %v", spaceID, err)
 	}

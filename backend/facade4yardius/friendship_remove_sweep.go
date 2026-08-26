@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/yardius/backend/dbo4yardius"
@@ -54,8 +55,8 @@ func autoDeclinePendingBetween(
 	if !loaded {
 		moduleData = new(dbo4yardius.YardiusSpaceDbo)
 		moduleKey := dbo4spaceus.NewSpaceModuleKey(ownerSpaceID, dbo4yardius.ExtensionID)
-		if err := tx.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
-			if dal.IsNotFound(err) {
+		if err := tx.Get(ctx, record.NewRecordWithData(moduleKey, moduleData)); err != nil {
+			if record.IsNotFound(err) {
 				return nil // No yardius module entry — no open listings to sweep.
 			}
 			return fmt.Errorf("failed to get yardius module entry of space %s: %w", ownerSpaceID, err)
@@ -71,7 +72,7 @@ func autoDeclinePendingBetween(
 	for _, listingID := range listingIDs {
 		listing := dbo4yardius.NewListingEntry(ownerSpaceID, listingID)
 		if err := tx.Get(ctx, listing.Record); err != nil {
-			if dal.IsNotFound(err) {
+			if record.IsNotFound(err) {
 				continue
 			}
 			return fmt.Errorf("failed to read listing %q of space %s: %w", listingID, ownerSpaceID, err)

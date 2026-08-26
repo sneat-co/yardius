@@ -8,7 +8,8 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
@@ -102,7 +103,7 @@ func RequestToBorrow(ctx facade.ContextWithUser, request RequestToBorrowRequest)
 
 			ownerSpace := dbo4spaceus.NewSpaceEntry(request.OwnerSpaceID)
 			if err = tx.Get(ctx, ownerSpace.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: owning space %q not found", ErrListingNotFound, request.OwnerSpaceID)
 				}
 				return fmt.Errorf("failed to read owning space %q: %w", request.OwnerSpaceID, err)
@@ -114,7 +115,7 @@ func RequestToBorrow(ctx facade.ContextWithUser, request RequestToBorrowRequest)
 
 			listing := dbo4yardius.NewListingEntry(request.OwnerSpaceID, request.ListingID)
 			if err = tx.Get(ctx, listing.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: listing %q does not exist in space %q",
 						ErrListingNotFound, request.ListingID, request.OwnerSpaceID)
 				}
@@ -182,8 +183,8 @@ func RequestToBorrow(ctx facade.ContextWithUser, request RequestToBorrowRequest)
 // pending requests to leave untouched or auto-decline.
 func listAllRequests(ctx context.Context, tx dal.ReadTransaction, ownerSpaceID coretypes.SpaceID, listingID string) ([]dbo4yardius.ListingRequestEntry, error) {
 	q := dal.From(dbo4yardius.ListingRequestsCollectionRef(ownerSpaceID, listingID)).NewQuery().
-		SelectIntoRecord(func() dal.Record {
-			return dal.NewRecordWithIncompleteKey(dbo4yardius.RequestsCollection, reflect.String, new(dbo4yardius.ListingRequestDbo))
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(dbo4yardius.RequestsCollection, reflect.String, new(dbo4yardius.ListingRequestDbo))
 		})
 	records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
 	if err != nil {

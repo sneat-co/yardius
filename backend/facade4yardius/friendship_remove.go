@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
@@ -75,7 +76,7 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 			removed := false
 			type pendingEdgeRemoval struct {
 				spaceID coretypes.SpaceID
-				record  dal.Record
+				record  record.Record
 				data    *dbo4linkage.WithRelatedAndIDs
 			}
 			removals := make([]pendingEdgeRemoval, 0, 2)
@@ -86,9 +87,9 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 				{spaceID: request.SpaceID, friendSpaceID: request.FriendSpaceID},
 				{spaceID: request.FriendSpaceID, friendSpaceID: request.SpaceID},
 			} {
-				_, data, record := linkageEntry(side.spaceID)
-				if err = tx.Get(ctx, record); err != nil {
-					if dal.IsNotFound(err) {
+				_, data, linkRecord := linkageEntry(side.spaceID)
+				if err = tx.Get(ctx, linkRecord); err != nil {
+					if record.IsNotFound(err) {
 						continue
 					}
 					return fmt.Errorf("failed to get linkage record of space %s: %w", side.spaceID, err)
@@ -105,7 +106,7 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 				if err = data.Validate(); err != nil {
 					return fmt.Errorf("linkage record of space %s prepared for update is not valid: %w", side.spaceID, err)
 				}
-				removals = append(removals, pendingEdgeRemoval{spaceID: side.spaceID, record: record, data: data})
+				removals = append(removals, pendingEdgeRemoval{spaceID: side.spaceID, record: linkRecord, data: data})
 				removed = true
 			}
 			if !removed {
@@ -116,8 +117,8 @@ func RemoveFriendship(ctx facade.ContextWithUser, request RemoveFriendshipReques
 			for _, spaceID := range []coretypes.SpaceID{request.SpaceID, request.FriendSpaceID} {
 				moduleData := new(dbo4yardius.YardiusSpaceDbo)
 				moduleKey := dbo4spaceus.NewSpaceModuleKey(spaceID, dbo4yardius.ExtensionID)
-				if err = tx.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
-					if dal.IsNotFound(err) {
+				if err = tx.Get(ctx, record.NewRecordWithData(moduleKey, moduleData)); err != nil {
+					if record.IsNotFound(err) {
 						modules[spaceID] = nil
 						continue
 					}
