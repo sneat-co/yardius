@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/yardius/backend/dbo4yardius"
 	"github.com/strongo/random"
@@ -27,7 +28,7 @@ func appendTransactionLogEntry(ctx context.Context, tx dal.ReadwriteTransaction,
 		return fmt.Errorf("invalid transaction log entry: %w", err)
 	}
 	key := dbo4yardius.NewTransactionLogEntryKey(spaceID, listingID, newLogEntryID())
-	if err := tx.Insert(ctx, dal.NewRecordWithData(key, entry)); err != nil {
+	if err := tx.Insert(ctx, record.NewRecordWithData(key, entry)); err != nil {
 		return fmt.Errorf("failed to insert transaction log entry: %w", err)
 	}
 	return nil

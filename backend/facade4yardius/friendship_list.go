@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
@@ -57,7 +58,7 @@ func ListFriendSpaces(ctx facade.ContextWithUser, request ListFriendSpacesReques
 	// the acting user must be listed in the space record's UserIDs.
 	space := dbo4spaceus.NewSpaceEntry(request.SpaceID)
 	if err = db.Get(ctx, space.Record); err != nil {
-		if dal.IsNotFound(err) {
+		if record.IsNotFound(err) {
 			return response, fmt.Errorf("%w: space not found: %s", facade.ErrBadRequest, request.SpaceID)
 		}
 		return response, fmt.Errorf("failed to get space record: %w", err)
@@ -68,7 +69,7 @@ func ListFriendSpaces(ctx facade.ContextWithUser, request ListFriendSpacesReques
 
 	_, linkageData, linkageRecord := linkageEntry(request.SpaceID)
 	if err = db.Get(ctx, linkageRecord); err != nil {
-		if dal.IsNotFound(err) {
+		if record.IsNotFound(err) {
 			return ListFriendSpacesResponse{}, nil // No linkage record — no friends yet.
 		}
 		return response, fmt.Errorf("failed to get linkage record of space %s: %w", request.SpaceID, err)
@@ -91,7 +92,7 @@ func ListFriendSpaces(ctx facade.ContextWithUser, request ListFriendSpacesReques
 	// Best effort title enrichment: friend space records are readable
 	// server-side; family space titles are empty by design.
 	friendSpaceEntries := make([]dbo4spaceus.SpaceEntry, len(response.FriendSpaces))
-	friendSpaceRecords := make([]dal.Record, len(response.FriendSpaces))
+	friendSpaceRecords := make([]record.Record, len(response.FriendSpaces))
 	for i, friendSpace := range response.FriendSpaces {
 		friendSpaceEntries[i] = dbo4spaceus.NewSpaceEntry(friendSpace.ID)
 		friendSpaceRecords[i] = friendSpaceEntries[i].Record

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
@@ -93,7 +94,7 @@ func ClaimListing(ctx facade.ContextWithUser, request ClaimListingRequest) (resp
 
 			ownerSpace := dbo4spaceus.NewSpaceEntry(request.OwnerSpaceID)
 			if err = tx.Get(ctx, ownerSpace.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: owning space %q not found", ErrListingNotFound, request.OwnerSpaceID)
 				}
 				return fmt.Errorf("failed to read owning space %q: %w", request.OwnerSpaceID, err)
@@ -105,7 +106,7 @@ func ClaimListing(ctx facade.ContextWithUser, request ClaimListingRequest) (resp
 
 			listing := dbo4yardius.NewListingEntry(request.OwnerSpaceID, request.ListingID)
 			if err = tx.Get(ctx, listing.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: listing %q does not exist in space %q",
 						ErrListingNotFound, request.ListingID, request.OwnerSpaceID)
 				}

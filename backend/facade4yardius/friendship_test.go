@@ -18,15 +18,17 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/ext-contactus/backend/contactusmodels/const4contactus"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/const4contactus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/strongo/strongoapp/person"
 	"github.com/strongo/strongoapp/with"
@@ -59,10 +61,19 @@ func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[c
 	t.Helper()
 	user := dbo4userus.NewUserEntry(userID)
 	user.Data.Type = "person"
+	// sneat-ext-contracts/contactus v0.12.3 made ContactBase.Status required
+	// (was unvalidated in the old ext-contactus/backend v0.1.2 lineage).
+	user.Data.Status = dbmodels.StatusActive
 	user.Data.Gender = "unknown"
 	user.Data.AgeGroup = "unknown"
 	user.Data.CountryID = with.UnknownCountryID
 	user.Data.Names = &person.NameFields{FirstName: "Test", LastName: userID}
+	// sneat-core-modules v0.65.13's UserDbo.Validate() now requires Created
+	// (dbmodels.CreatedInfo.Client.HostOrApp); values match the canonical
+	// fixture in core-modules' own userus/dbo4userus/test_user_dto.go.
+	user.Data.Created = dbmodels.CreatedInfo{
+		Client: dbmodels.RemoteClientInfo{HostOrApp: "unit-test", RemoteAddr: "127.0.0.1"},
+	}
 	user.Data.Spaces = make(map[string]*dbo4userus.UserSpaceBrief, len(spaceRoles))
 	for spaceID, roles := range spaceRoles {
 		user.Data.Spaces[string(spaceID)] = &dbo4userus.UserSpaceBrief{
@@ -70,7 +81,11 @@ func seedFriendshipUser(t *testing.T, db dal.DB, userID string, spaceRoles map[c
 				Type:              coretypes.SpaceTypeFamily,
 				OptionalCountryID: with.OptionalCountryID{CountryID: with.UnknownCountryID},
 			},
-			Roles: roles,
+			// sneat-core-modules v0.65.13 requires UserSpaceBrief.UserContactID
+			// (unvalidated in the old core-modules v0.53.3 lineage this test
+			// fixture was written against).
+			UserContactID: userID,
+			Roles:         roles,
 		}
 		user.Data.SpaceIDs = append(user.Data.SpaceIDs, string(spaceID))
 	}
@@ -134,16 +149,16 @@ func readFriendshipEdge(t *testing.T, db dal.DB, spaceID, friendSpaceID coretype
 }
 
 // readLinkage loads a space's linkage record; record is nil when it does not exist.
-func readLinkage(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) (*dal.Key, *dbo4linkage.WithRelatedAndIDs, dal.Record) {
+func readLinkage(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) (*record.Key, *dbo4linkage.WithRelatedAndIDs, record.Record) {
 	t.Helper()
-	key, data, record := linkageEntry(spaceID)
-	if err := db.Get(context.Background(), record); err != nil {
-		if dal.IsNotFound(err) {
+	key, data, linkRecord := linkageEntry(spaceID)
+	if err := db.Get(context.Background(), linkRecord); err != nil {
+		if record.IsNotFound(err) {
 			return key, nil, nil
 		}
 		t.Fatalf("failed to read linkage record of space %q: %v", spaceID, err)
 	}
-	return key, data, record
+	return key, data, linkRecord
 }
 
 // readSpaceUserIDs reads the UserIDs of a space record.
@@ -175,8 +190,8 @@ func readUserSpaceIDs(t *testing.T, db dal.DB, userID string) []string {
 func countFriendshipInvites(t *testing.T, db dal.DB) int {
 	t.Helper()
 	q := dal.From(dal.NewRootCollectionRef(facade4invitus.InvitesCollection, "")).NewQuery().
-		SelectIntoRecord(func() dal.Record {
-			return dal.NewRecordWithIncompleteKey(facade4invitus.InvitesCollection, reflect.String, new(dbo4invitus.InviteDbo))
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(facade4invitus.InvitesCollection, reflect.String, new(dbo4invitus.InviteDbo))
 		})
 	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
 	if err != nil {

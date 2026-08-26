@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-core-modules/linkage/const4linkage"
@@ -156,18 +157,18 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 
 type spaceFriendshipLinkage struct {
 	spaceID coretypes.SpaceID
-	key     *dal.Key
+	key     *record.Key
 	data    *dbo4linkage.WithRelatedAndIDs
-	record  dal.Record
+	record  record.Record
 }
 
 func loadSpaceFriendshipLinkage(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID) (linkage spaceFriendshipLinkage, err error) {
 	linkage.spaceID = spaceID
 	linkage.key = dbo4spaceus.NewSpaceModuleKey(spaceID, const4linkage.ExtensionID)
 	linkage.data = new(dbo4linkage.WithRelatedAndIDs)
-	linkage.record = dal.NewRecordWithData(linkage.key, linkage.data)
+	linkage.record = record.NewRecordWithData(linkage.key, linkage.data)
 	if err = tx.Get(ctx, linkage.record); err != nil {
-		if dal.IsNotFound(err) {
+		if record.IsNotFound(err) {
 			err = nil
 		} else {
 			err = fmt.Errorf("failed to get linkage record of space %s: %w", spaceID, err)

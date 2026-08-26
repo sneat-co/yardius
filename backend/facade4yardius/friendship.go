@@ -23,12 +23,13 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/ext-contactus/backend/contactusmodels/const4contactus"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/linkage/const4linkage"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/const4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/userus/dal4userus"
+	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/const4contactus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/strongo/validation"
@@ -82,7 +83,7 @@ func validateFriendshipRole(role dbo4linkage.RelationshipRoleID) error {
 func requireAdultSpaceMember(ctx context.Context, getter dal.ReadSession, userID string, spaceID coretypes.SpaceID) error {
 	user, err := dal4userus.GetUserByID(ctx, getter, userID)
 	if err != nil {
-		if dal.IsNotFound(err) {
+		if record.IsNotFound(err) {
 			return fmt.Errorf("%w: user record not found: %s", facade.ErrUnauthorized, userID)
 		}
 		return fmt.Errorf("failed to get user record: %w", err)
@@ -99,10 +100,10 @@ func requireAdultSpaceMember(ctx context.Context, getter dal.ReadSession, userID
 
 // linkageEntry addresses a space's linkage extension record
 // (/spaces/{spaceID}/ext/linkage) that stores the friendship edges.
-func linkageEntry(spaceID coretypes.SpaceID) (*dal.Key, *dbo4linkage.WithRelatedAndIDs, dal.Record) {
+func linkageEntry(spaceID coretypes.SpaceID) (*record.Key, *dbo4linkage.WithRelatedAndIDs, record.Record) {
 	key := dbo4spaceus.NewSpaceModuleKey(spaceID, const4linkage.ExtensionID)
 	data := new(dbo4linkage.WithRelatedAndIDs)
-	return key, data, dal.NewRecordWithData(key, data)
+	return key, data, record.NewRecordWithData(key, data)
 }
 
 // friendSpaceIDFromRefItemID converts a linkage related-item ID back to the

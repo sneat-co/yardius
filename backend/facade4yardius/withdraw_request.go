@@ -5,7 +5,8 @@ import (
 	"strings"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -72,7 +73,7 @@ func WithdrawRequest(ctx facade.ContextWithUser, request WithdrawRequestRequest)
 
 			listing := dbo4yardius.NewListingEntry(request.OwnerSpaceID, request.ListingID)
 			if err = tx.Get(ctx, listing.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: listing %q does not exist in space %q",
 						ErrListingNotFound, request.ListingID, request.OwnerSpaceID)
 				}
@@ -81,7 +82,7 @@ func WithdrawRequest(ctx facade.ContextWithUser, request WithdrawRequestRequest)
 
 			reqEntry := dbo4yardius.NewListingRequestEntry(request.OwnerSpaceID, request.ListingID, request.RequestID)
 			if err = tx.Get(ctx, reqEntry.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: request %q does not exist on listing %q",
 						ErrRequestNotFound, request.RequestID, request.ListingID)
 				}

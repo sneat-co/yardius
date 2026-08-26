@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/userus/dal4userus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -76,7 +77,7 @@ func GetAvailableListings(ctx facade.ContextWithUser, _ GetAvailableListingsRequ
 	// Resolve the caller's member Spaces from their own user record.
 	user, err := dal4userus.GetUserByID(ctx, db, userID)
 	if err != nil {
-		if dal.IsNotFound(err) {
+		if record.IsNotFound(err) {
 			return response, nil // No user record — nothing is visible yet.
 		}
 		return response, fmt.Errorf("failed to get user record: %w", err)
@@ -162,8 +163,8 @@ func newAvailableListing(spaceID coretypes.SpaceID, title string, ol openListing
 func openListingsOfSpace(ctx context.Context, db dal.ReadSession, spaceID coretypes.SpaceID) ([]openListing, error) {
 	moduleData := new(dbo4yardius.YardiusSpaceDbo)
 	moduleKey := dbo4spaceus.NewSpaceModuleKey(spaceID, dbo4yardius.ExtensionID)
-	if err := db.Get(ctx, dal.NewRecordWithData(moduleKey, moduleData)); err != nil {
-		if dal.IsNotFound(err) {
+	if err := db.Get(ctx, record.NewRecordWithData(moduleKey, moduleData)); err != nil {
+		if record.IsNotFound(err) {
 			return nil, nil // No yardius module entry — no open listings.
 		}
 		return nil, fmt.Errorf("failed to get yardius module entry of space %s: %w", spaceID, err)
@@ -178,7 +179,7 @@ func openListingsOfSpace(ctx context.Context, db dal.ReadSession, spaceID corety
 	slices.Sort(listingIDs)
 
 	entries := make([]dbo4yardius.ListingEntry, len(listingIDs))
-	records := make([]dal.Record, len(listingIDs))
+	records := make([]record.Record, len(listingIDs))
 	for i, listingID := range listingIDs {
 		entries[i] = dbo4yardius.NewListingEntry(spaceID, listingID)
 		records[i] = entries[i].Record
@@ -209,7 +210,7 @@ func directFriendSpaces(ctx context.Context, db dal.ReadSession, memberSpaceIDs 
 	for _, spaceID := range memberSpaceIDs {
 		_, linkageData, linkageRecord := linkageEntry(spaceID)
 		if err := db.Get(ctx, linkageRecord); err != nil {
-			if dal.IsNotFound(err) {
+			if record.IsNotFound(err) {
 				continue // no friends for this space
 			}
 			return nil, fmt.Errorf("failed to get linkage record of space %s: %w", spaceID, err)

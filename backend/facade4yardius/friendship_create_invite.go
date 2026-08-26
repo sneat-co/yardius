@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-core-modules/linkage/dbo4linkage"
@@ -121,12 +122,12 @@ func CreateFriendshipInvite(ctx facade.ContextWithUser, request CreateFriendship
 			if err = inviteDbo.Validate(); err != nil {
 				return fmt.Errorf("friendship invite record prepared for insert is not valid: %w", err)
 			}
-			var inviteKey *dal.Key
-			if inviteKey, err = dal.NewKeyWithOptions(facade4invitus.InvitesCollection,
+			var inviteKey *record.Key
+			if inviteKey, err = record.NewKeyWithOptions(facade4invitus.InvitesCollection,
 				dal.WithRandomStringID(dal.RandomLength(friendshipInviteIDLength))); err != nil {
 				return err
 			}
-			if err = tx.Insert(ctx, dal.NewRecordWithData(inviteKey, inviteDbo)); err != nil {
+			if err = tx.Insert(ctx, record.NewRecordWithData(inviteKey, inviteDbo)); err != nil {
 				return fmt.Errorf("failed to insert friendship invite record: %w", err)
 			}
 			response.ID = inviteKey.ID.(string)

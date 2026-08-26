@@ -6,7 +6,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/dalgo/update"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dal4spaceus"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dto4spaceus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -87,7 +88,7 @@ func CancelListing(ctx facade.ContextWithUser, request CancelListingRequest) (re
 
 			listing := dbo4yardius.NewListingEntry(request.SpaceID, request.ListingID)
 			if err = tx.Get(ctx, listing.Record); err != nil {
-				if dal.IsNotFound(err) {
+				if record.IsNotFound(err) {
 					return fmt.Errorf("%w: listing %q does not exist in space %q",
 						ErrListingNotFound, request.ListingID, request.SpaceID)
 				}
