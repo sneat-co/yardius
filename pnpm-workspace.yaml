@@ -12,16 +12,16 @@ overrides:
   '@angular-devkit/schematics': 22.1.5
   '@sneat/api-firebase-auth': 0.27.1
   '@sneat/api-public': 0.27.1
-  '@sneat/api': 0.27.1
+  '@sneat/api': 0.27.6
   '@sneat/app-auth': 0.27.1
   '@sneat/app-ionic': 0.27.1
-  '@sneat/app-public': 0.27.1
-  '@sneat/app': 0.27.1
-  '@sneat/auth-core': 0.27.1
+  '@sneat/app-public': 0.27.6
+  '@sneat/app': 0.27.6
+  '@sneat/auth-core': 0.27.6
   '@sneat/auth-models': 0.27.1
   '@sneat/auth-ui': 0.27.1
   '@sneat/components': 0.27.1
-  '@sneat/core-public': 0.27.1
+  '@sneat/core-public': 0.27.6
   '@sneat/core': 0.27.1
   '@sneat/data': 0.27.1
   '@sneat/datagrid': 0.27.1
