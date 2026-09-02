@@ -130,20 +130,6 @@ func readListing(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID s
 	return entry.Data
 }
 
-// listingExists reports whether a listing record exists in the DB.
-func listingExists(t *testing.T, db dal.DB, spaceID coretypes.SpaceID, listingID string) bool {
-	t.Helper()
-	entry := dbo4yardius.NewListingEntry(spaceID, listingID)
-	err := db.Get(context.Background(), entry.Record)
-	if record.IsNotFound(err) {
-		return false
-	}
-	if err != nil {
-		t.Fatalf("failed to check listing %q: %v", listingID, err)
-	}
-	return true
-}
-
 // countListings counts the listing records of a Space.
 func countListings(t *testing.T, db dal.DB, spaceID coretypes.SpaceID) int {
 	t.Helper()

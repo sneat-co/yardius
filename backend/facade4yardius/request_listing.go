@@ -201,21 +201,3 @@ func listAllRequests(ctx context.Context, tx dal.ReadTransaction, ownerSpaceID c
 	}
 	return entries, nil
 }
-
-// hasOtherPendingRequests reports whether a listing has any PENDING request
-// other than excludeRequestID.
-func hasOtherPendingRequests(ctx context.Context, tx dal.ReadTransaction, ownerSpaceID coretypes.SpaceID, listingID, excludeRequestID string) (bool, error) {
-	all, err := listAllRequests(ctx, tx, ownerSpaceID, listingID)
-	if err != nil {
-		return false, err
-	}
-	for _, entry := range all {
-		if entry.ID == excludeRequestID {
-			continue
-		}
-		if entry.Data.IsPending() {
-			return true, nil
-		}
-	}
-	return false, nil
-}
