@@ -18,5 +18,10 @@
   },
   "devDependencies": {
     "wrangler": "4.103.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "js-yaml": "4.3.2"
+    }
   }
 }
