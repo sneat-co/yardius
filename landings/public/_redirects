@@ -1,0 +1,17 @@
+# yardius.app routing: Cloudflare Workers static assets, NO Worker script
+# (wrangler.jsonc has no `main`). Rules are first-match, evaluated before assets.
+#   /               -> landing home (dist/landing.html), rewrite
+#   path with file  -> that file (/en/*, robots.txt, chunks, ...)
+#   anything else   -> Angular SPA shell (dist/index.html), 200, URL kept
+# `/` rewrites to `/landing`, not `/landing.html` (that answers 307).
+/               /landing        200
+/landing        /               301
+
+# English is the default locale and owns the bare root.
+/en             /               301
+/en/            /               301
+# Legacy /pwa/* -> root-mounted route.
+/pwa            /               301
+/pwa/*          /:splat         301
+# Host redirect yardius.com / www.yardius.com -> https://yardius.app cannot be
+# expressed here (no host matching): it is a zone Single Redirect Rule.

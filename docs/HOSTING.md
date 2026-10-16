@@ -4,7 +4,7 @@ The `landings/` directory is a static **Astro** marketing site, deployed to
 **Cloudflare** (Workers static assets) at your product's apex domain. It is the
 public, crawlable front door. The signed-in Angular app is **mounted at the root
 of the same origin** (not a subdomain — so the landing can read the Firebase auth
-session and show the signed-in user), and a small Cloudflare **Worker** routes
+session and show the signed-in user), and static-asset rules (`_redirects` + SPA fallback, no Worker script) route
 each request to either the landing or the app. See
 [Routing model](#routing-model).
 
@@ -30,8 +30,8 @@ npx wrangler dev        # preview the REAL routing (landing + app) locally
 `pnpm build` also builds the Angular app (`nx build <id>-app --base-href=/`) and
 merges it into `landings/dist` via `scripts/assemble-app.mjs`, so it needs the
 repo-root workspace deps installed (`pnpm install` at the repo root), not just
-`landings/`. Preview with `wrangler dev` rather than `astro preview` — only the
-Worker reproduces the landing/app split and the SPA-shell fallback.
+`landings/`. Preview with `wrangler dev` rather than `astro preview` — only
+wrangler reproduces the landing/app split and the SPA-shell fallback.
 
 ---
 
@@ -105,9 +105,8 @@ serves the same content on two hosts (duplicate content). And **do not** handle
 `www` in the routing Worker — a **zone Redirect Rule** runs at Cloudflare's edge
 *before* the Worker, costs nothing, and keeps `www` out of your routing code.
 
-(This scaffold does run a Worker with `run_worker_first` — but for an essential
-reason: the landing/app [routing split](#routing-model), not a `www` redirect. A
-Redirect Rule short-circuits `www` before that Worker ever runs.)
+(This scaffold runs no Worker script: the landing/app [routing split](#routing-model)
+is static assets + `_redirects`. A Redirect Rule short-circuits `www` before it.)
 
 ### If you do want `www` → use a zone Redirect Rule (301 to apex)
 
@@ -169,7 +168,7 @@ dashboard (or with a purpose-scoped API token).
 
 ## Routing model
 
-One origin, one Worker, two builds. Per
+One origin, assets-only Worker (no script), two builds. Per
 [backstage ADR 0001](https://github.com/sneat-co/backstage/blob/main/docs/decisions/0001-root-mounted-app-routing.md)
 and
 [sneat-libs `routing-and-deployment.md`](https://github.com/sneat-co/sneat-libs/blob/main/docs/extension-standards/routing-and-deployment.md):
@@ -181,37 +180,37 @@ and
   |---|---|
   | `/`, `/{locale}/*`, `/static/*`, `/.well-known/*`, `/robots.txt`, `/sitemap*.xml`, `/favicon.*`, `/manifest.webmanifest` | `/space/...`, `/my`, `/my/settings`, `/event/:id`, `/u/:handle`, `/login`, … |
 
-- **Locales are an explicit allow-list** (`RESERVED_LOCALES` in `worker.js`), not
-  "any two-letter segment" — otherwise `/my` (the personal dashboard) collides
-  with a locale.
+- **Landing paths are real files**: any path with a file in `dist/` is served as
+  is (`/en/*`, `/robots.txt`, ...); any other path falls back to the app shell.
+  A missing landing page therefore serves the app shell, not a 404.
 - **Content pages live under `/{locale}/*`** (`landings/src/pages/en/*`); the home
   stays at `/`. Don't create flat `/about`, `/pricing`, `/privacy` — use
   `/en/about`, `/en/pricing`, `/en/privacy`.
 - `/my` is an application **section**, never the global app prefix (many app pages
   are shared/public: `/event/:id`, `/u/:handle`). Do **not** mount the app under
-  `/pwa/` or `/app/` — `worker.js` keeps a `/pwa/*` → `/*` 301 as legacy compat
+  `/pwa/` or `/app/` — `public/_redirects` keeps a `/pwa/*` → `/*` 301 as legacy compat
   only.
 - **The service worker stays disabled**; when enabled it must not intercept the
   reserved public paths.
 
 ### How it's wired
 
-- `landings/worker.js` — the edge split (`isReservedPublicPath`): reserved →
-  landing asset (or its own 404); else → the app SPA shell (`index.app.html`),
-  returned as 200 at the requested URL.
-- `landings/wrangler.jsonc` — `main: worker.js` + `assets.binding: ASSETS` +
-  `run_worker_first: true` so the Worker is authoritative.
+- `landings/wrangler.jsonc` — no `main`; `assets.not_found_handling:
+  single-page-application` serves the app shell (`dist/index.html`, 200, URL
+  kept) for every path without a file.
+- `landings/public/_redirects` — `/` → `/landing` (200 rewrite to the landing
+  home), `/landing` → `/` (301), `/en` → `/`, `/pwa/*` → `/:splat`.
 - `landings/scripts/assemble-app.mjs` — `pnpm build` builds the Astro landing,
   builds the app (`--base-href=/`), and merges the app into `landings/dist`,
-  renaming the app `index.html` → `index.app.html` so it doesn't clobber the
-  landing home. Angular's hashed JS/CSS + `assets/` don't collide with Astro's
+  moving the landing home to `landing.html` and placing the app `index.html`
+  at the root as the SPA shell. Angular's hashed JS/CSS + `assets/` don't collide with Astro's
   `_astro/`.
 
 ## Topology recap
 
 - **Landing (this `landings/`)** = Astro static build.
 - **App** = the Angular SPA in `apps/<id>-app`, built with `--base-href=/`.
-- **One origin, two builds, one distribution**, served by **one** Cloudflare
-  Worker (`landings/worker.js`) that splits landing vs app per the
+- **One origin, two builds, one distribution**, served by **one** assets-only
+  Cloudflare Worker (no script) that splits landing vs app per the
   [Routing model](#routing-model). See the
   [site-hosting-pattern spec](https://github.com/sneat-co/backstage/blob/main/spec/features/site-hosting-pattern/README.md).
