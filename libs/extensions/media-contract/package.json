@@ -1,0 +1,16 @@
+{
+  "name": "@sneat/extension-media-contract",
+  "version": "0.1.1",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./package.json": {
+      "default": "./package.json"
+    },
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}
