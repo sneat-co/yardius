@@ -11,7 +11,7 @@ require (
 	github.com/sneat-co/sneat-core-modules v0.65.13
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.3
 	github.com/sneat-co/sneat-go-core v0.66.7
-	github.com/strongo/random v0.0.1
+	github.com/strongo/random v0.0.3
 	github.com/strongo/strongoapp v0.31.52
 	github.com/strongo/validation v0.0.10
 )
