@@ -27,6 +27,7 @@ overrides:
   '@sneat/datagrid': 0.27.45
   '@sneat/dto': 0.27.45
   '@sneat/extension-calendarius-contract': 0.27.8
+  '@sneat/extension-media-contract': 0.1.1
   '@sneat/grid': 0.27.45
   '@sneat/logging': 0.27.45
   '@sneat/space-components': 0.27.45
