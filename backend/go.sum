@@ -36,10 +36,13 @@ github.com/sneat-co/sneat-core-modules v0.100.5/go.mod h1:j8C6QJRHUDDhosi24LL4nJ
 github.com/sneat-co/sneat-core-modules v0.102.4/go.mod h1:3atuV31ZM8g/t1GBqkwB4AmwGdwbrmQEkqVmYqygyto=
 github.com/sneat-co/sneat-core-modules v0.104.2/go.mod h1:612es6+ERV7DLs4w+QjMMlezGXIdLTDY9iOrmCmLJVQ=
 github.com/sneat-co/sneat-core-modules v0.104.4/go.mod h1:0ZQv1sUHFCyW2ykmZYDmAQ5D3Ervt7/8m68SaLgmQQQ=
+github.com/sneat-co/sneat-core-modules v0.106.0/go.mod h1:MK2lerl05uJkYvRiKuy+SKCrLb/Fb9x6McNSC8Q+OQA=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.3 h1:8zAzyYVmcV0ojIIoTmf2HBkbAKM9v91GhIxXAGq9qsw=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.3/go.mod h1:XVBZyG6/VU80XR5MTH8k4z3ItX00IyMDpvUOOcUhts4=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.12 h1:NdMmVsNo3HZ8aYTHgFZhZlD1aYE7LgglrzzFTa8942M=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.12/go.mod h1:Wz8hTMTrB06/TseQvlplzSS95rIH7Q44uOyQ+VCY6wA=
+github.com/sneat-co/sneat-ext-contracts/contactus v0.12.13 h1:MX94IAMra5zhfpM2qwMarHaFOChPrTucRRJYhO1NkgI=
+github.com/sneat-co/sneat-ext-contracts/contactus v0.12.13/go.mod h1:6+MqtNpL4I7PuPAvLZbkwRsBaZ2VgWhbU0NxwMFTTjc=
 github.com/sneat-co/sneat-ext-contracts/media v0.1.1 h1:3IAIiloQ7NRNgPTkpaVIIh4FnskrJVvz1gfszpKbkfc=
 github.com/sneat-co/sneat-ext-contracts/media v0.1.1/go.mod h1:h9Oe1tfafplZzHu8JhDNmyHkKKiYSP77qKPH6TAFj9k=
 github.com/sneat-co/sneat-go-core v0.66.7 h1:z600Kod/W96b6tVGjWWMsemSIJiR/wmi8wcHzsq391s=
@@ -48,6 +51,8 @@ github.com/sneat-co/sneat-go-core v0.72.0 h1:vqZhM5d4xFTEylxS/bUCwBksM08IrcdXyc1
 github.com/sneat-co/sneat-go-core v0.72.0/go.mod h1:88+0btU9/1LxkheqKPSYrq4Pr1qXDXLjivbaytNgFM4=
 github.com/sneat-co/sneat-go-core v0.72.2 h1:0T4YenQybj0KtB7aIDN9jak4+5Wo69VAAH2Qezo8UDo=
 github.com/sneat-co/sneat-go-core v0.72.2/go.mod h1:jrmhT0s23CtEYd2+054X/O9YNUzQMnFOHO5kQHZUbxs=
+github.com/sneat-co/sneat-go-core v0.73.3 h1:zY0D/Q/vXBUgEMsMKcaZDzTlH/bCeuq5ZzxN48dkth4=
+github.com/sneat-co/sneat-go-core v0.73.3/go.mod h1:jrmhT0s23CtEYd2+054X/O9YNUzQMnFOHO5kQHZUbxs=
 github.com/sneat-co/sneat-translations v0.10.1 h1:1CdSaIzr9ZfnBxynWIVb4rROr/XIpp1ZYI7IoM6FC2k=
 github.com/sneat-co/sneat-translations v0.10.1/go.mod h1:iH8ZVGWCGlWv5sIwnp1CEMp/+56pook6w/CNCgrrvXk=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
