@@ -1,0 +1,60 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Yardius tech stack — sharing within trusted Spaces"
+  description="How Yardius combines an Astro website, an Angular and Ionic app, and Sneat's Space model for friends-only sharing."
+>
+  <section class="section">
+    <div class="container prose">
+      <p class="eyebrow">About Yardius</p>
+      <h1>The technology behind Yardius</h1>
+      <p class="lede">
+        Lending a ladder or passing on outgrown gear works best when the people
+        involved already trust one another. Yardius builds that small-circle
+        experience around Sneat Spaces, so a listing belongs to a household and
+        can be shared with its connected friends.
+      </p>
+
+      <h2>A fast front door, with an app behind it</h2>
+      <p>
+        <a href="https://astro.build/">Astro</a> builds this English-language
+        introduction as static pages. The signed-in app is built with
+        <a href="https://angular.dev/">Angular</a> and
+        <a href="https://ionicframework.com/">Ionic</a>. Both are assembled into
+        one deployment: the landing page explains the idea, while the app handles
+        friendship links, listings and requests. Cloudflare Workers serves the
+        resulting site and app files as static assets.
+      </p>
+
+      <h2>One Space, one trusted circle</h2>
+      <p>
+        The app is organized in an <a href="https://nx.dev/">Nx</a> workspace.
+        Its Yardius runtime supplies the sharing screens and routes; a separate
+        extension contract defines the public types other Sneat code can use.
+        That split keeps the friendship and listing model reusable without
+        exposing the app's internal components as a dependency.
+      </p>
+      <p>
+        The product uses Sneat sign-in and Space identity. A friend connection
+        links two Spaces for sharing; it does not merge their members or records.
+        This is how the familiar “borrow from people you know” rule shapes the
+        software, from a listing's audience to its request flow. The product is
+        still in active development.
+      </p>
+
+      <p class="back">
+        <a href="/">← Back to Yardius</a> · <a href="/login">Open the app</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .prose { max-width: 760px; }
+  .prose h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); margin-bottom: var(--space-3); }
+  .prose h2 { font-size: 1.3rem; margin-top: var(--space-4); }
+  .lede { font-size: 1.1rem; }
+  .back { margin-top: var(--space-4); font-weight: 600; }
+</style>
