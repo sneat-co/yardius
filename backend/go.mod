@@ -12,7 +12,7 @@ require (
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.13
 	github.com/sneat-co/sneat-go-core v0.74.1
 	github.com/strongo/random v0.0.3
-	github.com/strongo/strongoapp v0.31.72
+	github.com/strongo/strongoapp v0.31.73
 	github.com/strongo/validation v0.0.17
 )
 
@@ -30,7 +30,7 @@ require (
 	github.com/strongo/delaying v0.2.10 // indirect
 	github.com/strongo/i18n v0.8.17 // indirect
 	github.com/strongo/logus v0.4.8 // indirect
-	github.com/strongo/slice v0.3.14 // indirect
+	github.com/strongo/slice v0.3.15 // indirect
 	golang.org/x/sys v0.30.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
