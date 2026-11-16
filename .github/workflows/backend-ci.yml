@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   backend:
-    uses: strongo/cicd/.github/workflows/workflow.yml@v1.14.17
+    uses: strongo/cicd/.github/workflows/workflow.yml@v1.25.2
     permissions:
       # The shared build-and-test job declares this permission for its cache
       # and release machinery; release bumping remains disabled below.
