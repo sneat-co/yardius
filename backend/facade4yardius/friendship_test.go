@@ -13,7 +13,6 @@ package facade4yardius
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -186,12 +185,12 @@ func readUserSpaceIDs(t *testing.T, db dal.DB, userID string) []string {
 	return spaceIDs
 }
 
-// countFriendshipInvites counts records in the root invites collection.
+// countFriendshipInvites counts records in the invitus invites collection.
 func countFriendshipInvites(t *testing.T, db dal.DB) int {
 	t.Helper()
-	q := dal.From(dal.NewRootCollectionRef(facade4invitus.InvitesCollection, "")).NewQuery().
+	q := dal.From(facade4invitus.NewInvitesRef()).NewQuery().
 		SelectIntoRecord(func() record.Record {
-			return record.NewRecordWithIncompleteKey(facade4invitus.InvitesCollection, reflect.String, new(dbo4invitus.InviteDbo))
+			return record.NewRecordWithData(facade4invitus.NewInviteKeyWithoutID(), new(dbo4invitus.InviteDbo))
 		})
 	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
 	if err != nil {

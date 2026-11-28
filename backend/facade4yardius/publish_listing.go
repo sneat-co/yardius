@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -139,13 +140,14 @@ func PublishListing(ctx facade.ContextWithUser, request PublishListingRequest) (
 					dbo4yardius.AllowedListingVisibilities(asset.Data.Visibility), visibility)
 			}
 
+			now := params.Started.UTC().Truncate(time.Microsecond)
 			entry := dbo4yardius.NewListingEntry(request.SpaceID, listingID)
 			*entry.Data = dbo4yardius.ListingDbo{
 				AssetID:    request.AssetID,
 				Type:       request.Type,
 				State:      dbo4yardius.StateAvailable,
 				Visibility: visibility,
-				CreatedAt:  params.Started, // server-assigned publish timestamp
+				CreatedAt:  now, // server-assigned publish timestamp
 				CreatedBy:  params.UserID(),
 			}
 			if err = entry.Data.Validate(); err != nil {
@@ -164,7 +166,7 @@ func PublishListing(ctx facade.ContextWithUser, request PublishListingRequest) (
 			// mount.
 			logEntry := &dbo4yardius.TransactionLogEntryDbo{
 				Event:               dbo4yardius.EventPublish,
-				At:                  params.Started,
+				At:                  now,
 				ActingMemberSpaceID: string(request.SpaceID),
 				ActingMemberID:      params.UserID(),
 			}
@@ -181,7 +183,7 @@ func PublishListing(ctx facade.ContextWithUser, request PublishListingRequest) (
 			if params.SpaceModuleEntry.Record.Exists() {
 				params.AddSpaceModuleUpdates(update.ByFieldPath([]string{"openListingIDByAssetID", request.AssetID}, listingID))
 			} else {
-				params.SpaceModuleEntry.Data.CreatedAt = params.Started
+				params.SpaceModuleEntry.Data.CreatedAt = now
 				params.SpaceModuleEntry.Data.CreatedBy = params.UserID()
 				if err = tx.Insert(ctx, params.SpaceModuleEntry.Record); err != nil {
 					return fmt.Errorf("failed to insert yardius module entry: %w", err)
