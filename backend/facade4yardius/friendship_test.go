@@ -187,18 +187,26 @@ func readUserSpaceIDs(t *testing.T, db dal.DB, userID string) []string {
 	return spaceIDs
 }
 
-// countFriendshipInvites counts records in the invitus invites collection.
+// countFriendshipInvites counts invite records at both the invitus path and
+// the old root invites/{id} path, so a write to either location is seen.
 func countFriendshipInvites(t *testing.T, db dal.DB) int {
 	t.Helper()
-	q := dal.From(facade4invitus.NewInvitesRef()).NewQuery().
-		SelectIntoRecord(func() record.Record {
-			return record.NewRecordWithData(facade4invitus.NewInviteKeyWithoutID(), new(dbo4invitus.InviteDbo))
-		})
-	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
-	if err != nil {
-		t.Fatalf("failed to count invites: %v", err)
+	count := 0
+	for _, ref := range []dal.CollectionRef{
+		facade4invitus.NewInvitesRef(),
+		dal.NewRootCollectionRef(facade4invitus.InvitesCollection, ""),
+	} {
+		q := dal.From(ref).NewQuery().
+			SelectIntoRecord(func() record.Record {
+				return record.NewRecordWithData(facade4invitus.NewInviteKeyWithoutID(), new(dbo4invitus.InviteDbo))
+			})
+		records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
+		if err != nil {
+			t.Fatalf("failed to count invites in %s: %v", ref.Path(), err)
+		}
+		count += len(records)
 	}
-	return len(records)
+	return count
 }
 
 func TestCreateFriendshipInvite(t *testing.T) {
@@ -382,8 +390,8 @@ func TestAcceptFriendshipInvite_BefriendTwoSpaces(t *testing.T) {
 		InviteID:  invite.ID,
 		Pin:       invite.Pin,
 		ToSpaceID: fsSpaceY,
-	}); err == nil {
-		t.Error("expected an error when accepting an already accepted invite")
+	}); !errors.Is(err, facade4invitus.ErrInviteAlreadyAccepted) {
+		t.Errorf("accepting an already accepted invite: error = %v, want %v", err, facade4invitus.ErrInviteAlreadyAccepted)
 	}
 }
 
@@ -418,7 +426,7 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 			name:   "wrong_pin",
 			asUser: fsAdultB,
 			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
-				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: "0000", ToSpaceID: fsSpaceY}
+				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: wrongPin(invite.Pin), ToSpaceID: fsSpaceY}
 			},
 			wantErr: facade4invitus.ErrInvitePinDoesNotMatch,
 		},
@@ -429,6 +437,9 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin, ToSpaceID: fsSpaceX}
 			},
 			wantErr: facade.ErrBadRequest,
+			check: func(err error) bool {
+				return strings.Contains(err.Error(), "same as the inviting space")
+			},
 		},
 		{
 			name:   "missing_to_space_id",
@@ -645,4 +656,12 @@ func TestFriendshipRoundTrip(t *testing.T) {
 	if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) == nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) == nil {
 		t.Error("friendship not re-established after removal")
 	}
+}
+
+// wrongPin returns a 4-digit pin that differs from pin.
+func wrongPin(pin string) string {
+	if pin == "0000" {
+		return "1111"
+	}
+	return "0000"
 }
