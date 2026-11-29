@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -187,26 +188,20 @@ func readUserSpaceIDs(t *testing.T, db dal.DB, userID string) []string {
 	return spaceIDs
 }
 
-// countFriendshipInvites counts invite records at both the invitus path and
-// the old root invites/{id} path, so a write to either location is seen.
+// countFriendshipInvites counts invite records under any parent: the memory
+// adapter treats a root collection ref as a collection group, so this sees
+// both ext/invitus/invites and the old root invites path.
 func countFriendshipInvites(t *testing.T, db dal.DB) int {
 	t.Helper()
-	count := 0
-	for _, ref := range []dal.CollectionRef{
-		facade4invitus.NewInvitesRef(),
-		dal.NewRootCollectionRef(facade4invitus.InvitesCollection, ""),
-	} {
-		q := dal.From(ref).NewQuery().
-			SelectIntoRecord(func() record.Record {
-				return record.NewRecordWithData(facade4invitus.NewInviteKeyWithoutID(), new(dbo4invitus.InviteDbo))
-			})
-		records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
-		if err != nil {
-			t.Fatalf("failed to count invites in %s: %v", ref.Path(), err)
-		}
-		count += len(records)
+	q := dal.From(dal.NewRootCollectionRef(facade4invitus.InvitesCollection, "")).NewQuery().
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithData(facade4invitus.NewInviteKeyWithoutID(), new(dbo4invitus.InviteDbo))
+		})
+	records, err := dal.ExecuteQueryAndReadAllToRecords(context.Background(), q, db)
+	if err != nil {
+		t.Fatalf("failed to count invites: %v", err)
 	}
-	return count
+	return len(records)
 }
 
 func TestCreateFriendshipInvite(t *testing.T) {
@@ -230,6 +225,10 @@ func TestCreateFriendshipInvite(t *testing.T) {
 		}
 		if invite.Data.Type != InviteTypeSpaceFriendship {
 			t.Errorf("invite type = %q, want %q", invite.Data.Type, InviteTypeSpaceFriendship)
+		}
+		// Exactly one record, at ext/invitus/invites: nothing at the old root path.
+		if n := countFriendshipInvites(t, db); n != 1 {
+			t.Errorf("invite records = %d, want 1", n)
 		}
 		if invite.Data.SpaceID != fsSpaceX {
 			t.Errorf("invite spaceID = %q, want %q", invite.Data.SpaceID, fsSpaceX)
@@ -664,4 +663,58 @@ func wrongPin(pin string) string {
 		return "1111"
 	}
 	return "0000"
+}
+
+// TestAcceptFriendshipInvite_StoredInviteRejections covers invites that a
+// friendship link must not accept. ext/invitus/invites is shared with
+// platform and product-owned invites, and the platform can revoke invites.
+func TestAcceptFriendshipInvite_StoredInviteRejections(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(invite *dbo4invitus.InviteDbo)
+		wantErr error
+	}{
+		{name: "platform_space_invite_role", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{"contributor"} }, wantErr: facade.ErrBadRequest},
+		{name: "two_roles", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{RelationshipRoleFriend, RelationshipRoleNeighbour} }, wantErr: facade.ErrBadRequest},
+		{name: "revoked", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusRevoked }, wantErr: facade4invitus.ErrInviteIsRevoked},
+		{name: "expired_status", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusExpired }, wantErr: facade4invitus.ErrInviteExpired},
+		{name: "expired_time", mutate: func(i *dbo4invitus.InviteDbo) { i.Expires = time.Now().Add(-time.Minute) }, wantErr: facade4invitus.ErrInviteExpired},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, db := newFriendshipTestDB(t)
+			created := mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
+			invite := facade4invitus.NewInviteEntry(created.ID)
+			if err := db.Get(ctx, invite.Record); err != nil {
+				t.Fatal(err)
+			}
+			tt.mutate(invite.Data)
+			if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return tx.Set(ctx, invite.Record)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
+				InviteID: created.ID, Pin: created.Pin, ToSpaceID: fsSpaceY,
+			})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("AcceptFriendshipInvite() error = %v, want %v", err, tt.wantErr)
+			}
+			if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
+				t.Error("rejected accept left a friendship edge behind")
+			}
+		})
+	}
+	t.Run("unknown_invite", func(t *testing.T) {
+		ctx, db := newFriendshipTestDB(t)
+		_, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
+			InviteID: "nosuch", Pin: "1234", ToSpaceID: fsSpaceY,
+		})
+		if !record.IsNotFound(err) {
+			t.Fatalf("AcceptFriendshipInvite() error = %v, want not found", err)
+		}
+		if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil {
+			t.Error("rejected accept left a friendship edge behind")
+		}
+	})
 }
