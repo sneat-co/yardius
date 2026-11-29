@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -31,6 +32,7 @@ import (
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/strongo/strongoapp/person"
 	"github.com/strongo/strongoapp/with"
+	"github.com/strongo/validation"
 )
 
 const (
@@ -393,7 +395,8 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 		name    string
 		asUser  string
 		request func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest
-		wantErr error // nil = any error
+		wantErr error                // checked with errors.Is unless nil
+		check   func(err error) bool // extra check for an error with no sentinel
 	}{
 		{
 			name:   "non_adult_claimer",
@@ -417,6 +420,7 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
 				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: "0000", ToSpaceID: fsSpaceY}
 			},
+			wantErr: facade4invitus.ErrInvitePinDoesNotMatch,
 		},
 		{
 			name:   "accepting_for_the_inviting_space",
@@ -424,12 +428,16 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
 				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin, ToSpaceID: fsSpaceX}
 			},
+			wantErr: facade.ErrBadRequest,
 		},
 		{
 			name:   "missing_to_space_id",
 			asUser: fsAdultB,
 			request: func(invite CreateFriendshipInviteResponse) AcceptFriendshipInviteRequest {
 				return AcceptFriendshipInviteRequest{InviteID: invite.ID, Pin: invite.Pin}
+			},
+			check: func(err error) bool {
+				return validation.IsBadRequestError(err) && strings.Contains(err.Error(), "toSpaceID")
 			},
 		},
 	}
@@ -441,6 +449,8 @@ func TestAcceptFriendshipInvite_Rejections(t *testing.T) {
 				t.Fatal("AcceptFriendshipInvite() expected an error")
 			} else if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
 				t.Errorf("AcceptFriendshipInvite() error = %v, want %v", err, tt.wantErr)
+			} else if tt.check != nil && !tt.check(err) {
+				t.Errorf("AcceptFriendshipInvite() error = %v, failed the case's check", err)
 			}
 			// A failed accept must not leave any friendship edge behind.
 			if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
