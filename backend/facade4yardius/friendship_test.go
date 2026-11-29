@@ -676,6 +676,7 @@ func TestAcceptFriendshipInvite_StoredInviteRejections(t *testing.T) {
 	}{
 		{name: "platform_space_invite_role", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{"contributor"} }, wantErr: facade.ErrBadRequest},
 		{name: "personal_target", mutate: func(i *dbo4invitus.InviteDbo) { i.TargetType, i.TargetIDs = "user", []string{"x"} }, wantErr: facade.ErrBadRequest},
+		{name: "personal_type", mutate: makePersonal, wantErr: facade.ErrBadRequest},
 		{name: "two_roles", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{RelationshipRoleFriend, RelationshipRoleNeighbour} }, wantErr: facade.ErrBadRequest},
 		{name: "revoked", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusRevoked }, wantErr: facade4invitus.ErrInviteIsRevoked},
 		{name: "expired_status", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusExpired }, wantErr: facade4invitus.ErrInviteExpired},
@@ -746,6 +747,9 @@ func TestAcceptFriendshipInvite_SenderMustBeAdultMember(t *testing.T) {
 			if !errors.Is(err, facade.ErrBadRequest) || !strings.Contains(err.Error(), "sender is not an adult member") {
 				t.Fatalf("AcceptFriendshipInvite() error = %v, want the sender check to reject it", err)
 			}
+			if strings.Contains(err.Error(), sender) {
+				t.Errorf("error %q reveals the sender's user ID", err)
+			}
 			if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
 				t.Error("rejected accept left a friendship edge behind")
 			}
@@ -773,7 +777,7 @@ func TestAcceptFriendshipInvite_WrongPinRevealsNothing(t *testing.T) {
 	if err := db.Get(ctx, invite.Record); err != nil {
 		t.Fatal(err)
 	}
-	invite.Data.Roles = []string{"contributor"} // not a friendship invite
+	makePersonal(invite.Data) // not a friendship invite: the type check would reject it
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Set(ctx, invite.Record)
 	}); err != nil {
@@ -785,4 +789,12 @@ func TestAcceptFriendshipInvite_WrongPinRevealsNothing(t *testing.T) {
 	if !errors.Is(err, facade4invitus.ErrInvitePinDoesNotMatch) {
 		t.Fatalf("AcceptFriendshipInvite() error = %v, want %v", err, facade4invitus.ErrInvitePinDoesNotMatch)
 	}
+}
+
+// makePersonal turns a stored invite into a personal invite to one recipient.
+func makePersonal(invite *dbo4invitus.InviteDbo) {
+	invite.Type = "personal"
+	invite.To = &dbo4invitus.InviteTo{InviteContact: dbo4invitus.InviteContact{Channel: "email", Address: "friend@example.com", Title: "Friend"}}
+	invite.ToSpaceContactID = "friend_contact"
+	invite.Address = "friend@example.com"
 }

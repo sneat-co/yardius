@@ -2,6 +2,7 @@ package facade4yardius
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -103,8 +104,12 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 		// store a mass invite with a friendship role. Only an invite whose
 		// sender is still an adult member of the inviting space befriends it.
 		if err = requireAdultSpaceMember(ctx, tx, invite.Data.FromUserID, invite.Data.SpaceID); err != nil {
-			return fmt.Errorf("%w: the invite's sender is not an adult member of the inviting space: %v",
-				facade.ErrBadRequest, err)
+			if errors.Is(err, facade.ErrUnauthorized) || errors.Is(err, ErrNotAdultMember) {
+				// A fixed message: the inner error names the sender's user ID.
+				return fmt.Errorf("%w: the invite's sender is not an adult member of the inviting space",
+					facade.ErrBadRequest)
+			}
+			return fmt.Errorf("failed to check the invite's sender: %w", err)
 		}
 		if !invite.Data.Expires.IsZero() && invite.Data.Expires.Before(now) {
 			return facade4invitus.ErrInviteExpired
