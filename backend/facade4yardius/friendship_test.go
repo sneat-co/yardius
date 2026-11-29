@@ -675,6 +675,7 @@ func TestAcceptFriendshipInvite_StoredInviteRejections(t *testing.T) {
 		wantErr error
 	}{
 		{name: "platform_space_invite_role", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{"contributor"} }, wantErr: facade.ErrBadRequest},
+		{name: "personal_target", mutate: func(i *dbo4invitus.InviteDbo) { i.TargetType, i.TargetIDs = "user", []string{"x"} }, wantErr: facade.ErrBadRequest},
 		{name: "two_roles", mutate: func(i *dbo4invitus.InviteDbo) { i.Roles = []string{RelationshipRoleFriend, RelationshipRoleNeighbour} }, wantErr: facade.ErrBadRequest},
 		{name: "revoked", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusRevoked }, wantErr: facade4invitus.ErrInviteIsRevoked},
 		{name: "expired_status", mutate: func(i *dbo4invitus.InviteDbo) { i.Status = dbo4invitus.InviteStatusExpired }, wantErr: facade4invitus.ErrInviteExpired},
@@ -717,4 +718,71 @@ func TestAcceptFriendshipInvite_StoredInviteRejections(t *testing.T) {
 			t.Error("rejected accept left a friendship edge behind")
 		}
 	})
+}
+
+// A mass invite with a friendship role can be stored through the platform's
+// create_mass_invite endpoint by any member, so accept re-checks its sender.
+func TestAcceptFriendshipInvite_SenderMustBeAdultMember(t *testing.T) {
+	for _, sender := range []string{fsChildB, fsRandom} {
+		t.Run(sender, func(t *testing.T) {
+			ctx, db := newFriendshipTestDB(t)
+			created := mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
+			invite := facade4invitus.NewInviteEntry(created.ID)
+			if err := db.Get(ctx, invite.Record); err != nil {
+				t.Fatal(err)
+			}
+			// Re-home the invite as if `sender` had minted it for Space Y.
+			invite.Data.SpaceID = fsSpaceY
+			invite.Data.FromUserID = sender
+			invite.Data.From.UserID = sender
+			if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return tx.Set(ctx, invite.Record)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultA), AcceptFriendshipInviteRequest{
+				InviteID: created.ID, Pin: created.Pin, ToSpaceID: fsSpaceX,
+			})
+			if !errors.Is(err, facade.ErrBadRequest) || !strings.Contains(err.Error(), "sender is not an adult member") {
+				t.Fatalf("AcceptFriendshipInvite() error = %v, want the sender check to reject it", err)
+			}
+			if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) != nil || readFriendshipEdge(t, db, fsSpaceY, fsSpaceX) != nil {
+				t.Error("rejected accept left a friendship edge behind")
+			}
+		})
+	}
+	t.Run("adult_sender_of_space_y_is_accepted", func(t *testing.T) {
+		ctx, db := newFriendshipTestDB(t)
+		created := mustCreateFriendshipInvite(t, ctx, fsSpaceY, fsAdultB)
+		if _, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultA), AcceptFriendshipInviteRequest{
+			InviteID: created.ID, Pin: created.Pin, ToSpaceID: fsSpaceX,
+		}); err != nil {
+			t.Fatalf("AcceptFriendshipInvite() error = %v", err)
+		}
+		if readFriendshipEdge(t, db, fsSpaceX, fsSpaceY) == nil {
+			t.Error("accepted invite did not write the friendship edge")
+		}
+	})
+}
+
+// The pin is compared before anything else about the invite.
+func TestAcceptFriendshipInvite_WrongPinRevealsNothing(t *testing.T) {
+	ctx, db := newFriendshipTestDB(t)
+	created := mustCreateFriendshipInvite(t, ctx, fsSpaceX, fsAdultA)
+	invite := facade4invitus.NewInviteEntry(created.ID)
+	if err := db.Get(ctx, invite.Record); err != nil {
+		t.Fatal(err)
+	}
+	invite.Data.Roles = []string{"contributor"} // not a friendship invite
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, invite.Record)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := AcceptFriendshipInvite(userCtx(ctx, fsAdultB), AcceptFriendshipInviteRequest{
+		InviteID: created.ID, Pin: wrongPin(created.Pin), ToSpaceID: fsSpaceY,
+	})
+	if !errors.Is(err, facade4invitus.ErrInvitePinDoesNotMatch) {
+		t.Fatalf("AcceptFriendshipInvite() error = %v, want %v", err, facade4invitus.ErrInvitePinDoesNotMatch)
+	}
 }

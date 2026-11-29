@@ -85,6 +85,11 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 		if err = tx.Get(ctx, invite.Record); err != nil {
 			return fmt.Errorf("failed to get invite record: %w", err)
 		}
+		// The pin comes first, so a caller without it learns nothing about
+		// what kind of invite an ID is.
+		if invite.Data.Pin != request.Pin {
+			return facade4invitus.ErrInvitePinDoesNotMatch
+		}
 		if invite.Data.Type != InviteTypeSpaceFriendship {
 			return fmt.Errorf("%w: invite type expected to be '%s', got: '%s'",
 				facade.ErrBadRequest, InviteTypeSpaceFriendship, invite.Data.Type)
@@ -94,8 +99,12 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 		if !isFriendshipInvite(invite.Data) {
 			return fmt.Errorf("%w: not a space friendship invite", facade.ErrBadRequest)
 		}
-		if invite.Data.Pin != request.Pin {
-			return facade4invitus.ErrInvitePinDoesNotMatch
+		// The platform's create_mass_invite endpoint lets any member of a space
+		// store a mass invite with a friendship role. Only an invite whose
+		// sender is still an adult member of the inviting space befriends it.
+		if err = requireAdultSpaceMember(ctx, tx, invite.Data.FromUserID, invite.Data.SpaceID); err != nil {
+			return fmt.Errorf("%w: the invite's sender is not an adult member of the inviting space: %v",
+				facade.ErrBadRequest, err)
 		}
 		if !invite.Data.Expires.IsZero() && invite.Data.Expires.Before(now) {
 			return facade4invitus.ErrInviteExpired
