@@ -12,8 +12,8 @@ require (
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.13
 	github.com/sneat-co/sneat-go-core v0.74.1
 	github.com/strongo/random v0.0.3
-	github.com/strongo/strongoapp v0.31.73
-	github.com/strongo/validation v0.0.17
+	github.com/strongo/strongoapp v0.31.74
+	github.com/strongo/validation v0.0.18
 )
 
 require (
