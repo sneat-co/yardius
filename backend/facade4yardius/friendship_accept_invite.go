@@ -2,7 +2,9 @@ package facade4yardius
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -84,12 +86,30 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 		if err = tx.Get(ctx, invite.Record); err != nil {
 			return fmt.Errorf("failed to get invite record: %w", err)
 		}
+		// The pin comes first, so a caller without it learns nothing about
+		// what kind of invite an ID is.
+		if invite.Data.Pin != request.Pin {
+			return facade4invitus.ErrInvitePinDoesNotMatch
+		}
 		if invite.Data.Type != InviteTypeSpaceFriendship {
 			return fmt.Errorf("%w: invite type expected to be '%s', got: '%s'",
 				facade.ErrBadRequest, InviteTypeSpaceFriendship, invite.Data.Type)
 		}
-		if invite.Data.Pin != request.Pin {
-			return facade4invitus.ErrInvitePinDoesNotMatch
+		// ext/invitus/invites also holds platform and product-owned mass
+		// invites, so the type alone does not make an invite a friendship one.
+		if !isFriendshipInvite(invite.Data) {
+			return fmt.Errorf("%w: not a space friendship invite", facade.ErrBadRequest)
+		}
+		// The platform's create_mass_invite endpoint lets any member of a space
+		// store a mass invite with a friendship role. Only an invite whose
+		// sender is still an adult member of the inviting space befriends it.
+		if err = requireAdultSpaceMember(ctx, tx, invite.Data.FromUserID, invite.Data.SpaceID); err != nil {
+			if errors.Is(err, facade.ErrUnauthorized) || errors.Is(err, ErrNotAdultMember) {
+				// A fixed message: the inner error names the sender's user ID.
+				return fmt.Errorf("%w: the invite's sender is not an adult member of the inviting space",
+					facade.ErrBadRequest)
+			}
+			return fmt.Errorf("failed to check the invite's sender: %w", err)
 		}
 		if !invite.Data.Expires.IsZero() && invite.Data.Expires.Before(now) {
 			return facade4invitus.ErrInviteExpired
@@ -110,10 +130,7 @@ func AcceptFriendshipInvite(ctx facade.ContextWithUser, request AcceptFriendship
 		}
 
 		// Determine the friendship role from the invite's Roles field.
-		role := dbo4linkage.RelationshipRoleID(RelationshipRoleFriend)
-		if len(invite.Data.Roles) > 0 {
-			role = dbo4linkage.RelationshipRoleID(invite.Data.Roles[0])
-		}
+		role := dbo4linkage.RelationshipRoleID(invite.Data.Roles[0])
 
 		// 2. Load both linkage records before changing either one. Firestore
 		// transactions require all reads to occur before all writes.
@@ -222,4 +239,12 @@ func addSpaceFriendshipEdgeTx(
 		return err
 	}
 	return addSpaceFriendshipLinkageTx(ctx, tx, now, userID, linkage, relatedSpaceID, role)
+}
+
+// isFriendshipInvite reports whether a mass invite was minted by
+// CreateFriendshipInvite: bound to a space, not owned by a product, and
+// carrying exactly one space friendship role.
+func isFriendshipInvite(invite *dbo4invitus.InviteDbo) bool {
+	return invite.TargetType == "" && invite.SpaceID != "" && len(invite.Roles) == 1 &&
+		slices.Contains(friendshipRoles, dbo4linkage.RelationshipRoleID(invite.Roles[0]))
 }
