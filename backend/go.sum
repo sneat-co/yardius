@@ -48,10 +48,10 @@ github.com/mschoch/smat v0.2.0/go.mod h1:kc9mz7DoBKqDyiRL7VZN8KvXQMWeTaVnttLRXOl
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/sneat-co/assetus/backend v0.11.55 h1:EF1ntgE4CXmv2TjHvQ3vgk0bJHCScUFPq4i+J5WYcY8=
-github.com/sneat-co/assetus/backend v0.11.55/go.mod h1:1/m9e6sH0b17DI8BRotNxUEnZCwxEFSZTDf7neBaZH8=
-github.com/sneat-co/sneat-core-modules v0.141.2 h1:q0GDYA9aCyiblUVjB1xc6lQA1ktrjccHGD3eya6a1Vw=
-github.com/sneat-co/sneat-core-modules v0.141.2/go.mod h1:vGZU2wnctFdPoWUXETXEDPdDFJ4pxlnU2MLisOM6T6I=
+github.com/sneat-co/assetus/backend v0.11.56 h1:U8R9JwvFYRzyW7r/ptZ2i/9P3WNQEKy1cipfVfpJ/28=
+github.com/sneat-co/assetus/backend v0.11.56/go.mod h1:LbONiKDT9rFQn5EMhNBUbTUitf/tK7D0HOmnd9SrPi8=
+github.com/sneat-co/sneat-core-modules v0.141.3 h1:hnkUas9uAx968cg5KdIEyGTm7sdoen5M4BfAouFig4k=
+github.com/sneat-co/sneat-core-modules v0.141.3/go.mod h1:97m2Iz0fs8OAQmFE8VVH8Gr4EnPFDQe3cbXbU9E1HHA=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6 h1:tAVCH3jI8m6360bei+8Z1jzIftWvw2L01M7beQLHg7U=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6/go.mod h1:aF74sNNs6PPD1tyoOU0XGPLTWaypLnY2xXDcGZKFqZA=
 github.com/sneat-co/sneat-ext-contracts/media v0.1.2 h1:xskxD0M5c3yiA/GPr12he3XJDbYogjOuB7yB0GDc1FI=
