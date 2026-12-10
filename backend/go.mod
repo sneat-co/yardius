@@ -10,9 +10,9 @@ require (
 	github.com/sneat-co/assetus/backend v0.11.57
 	github.com/sneat-co/sneat-core-modules v0.141.4
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.90.0
+	github.com/sneat-co/sneat-go-core v0.90.1
 	github.com/strongo/random v0.0.3
-	github.com/strongo/strongoapp v0.31.75
+	github.com/strongo/strongoapp v0.31.76
 	github.com/strongo/validation v0.0.19
 )
 
@@ -25,12 +25,12 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
 	github.com/sneat-co/sneat-translations v0.11.3 // indirect
-	github.com/strongo/analytics v0.2.13 // indirect
+	github.com/strongo/analytics v0.2.14 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
 	github.com/strongo/delaying v0.3.0 // indirect
 	github.com/strongo/i18n v0.8.27 // indirect
 	github.com/strongo/logus v0.4.9 // indirect
-	github.com/strongo/slice v0.3.16 // indirect
+	github.com/strongo/slice v0.3.17 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
