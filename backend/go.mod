@@ -7,8 +7,8 @@ toolchain go1.27.5
 require (
 	github.com/dal-go/dalgo v0.105.4
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
-	github.com/sneat-co/assetus/backend v0.11.76
-	github.com/sneat-co/sneat-core-modules v0.142.20
+	github.com/sneat-co/assetus/backend v0.11.77
+	github.com/sneat-co/sneat-core-modules v0.142.22
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
 	github.com/sneat-co/sneat-go-core v0.91.11
 	github.com/strongo/random v0.0.3
@@ -24,7 +24,7 @@ require (
 	github.com/crediterra/money v0.4.3 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
-	github.com/sneat-co/sneat-translations v0.11.4 // indirect
+	github.com/sneat-co/sneat-translations v0.11.6 // indirect
 	github.com/strongo/analytics v0.2.16 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
 	github.com/strongo/delaying v0.3.1 // indirect
